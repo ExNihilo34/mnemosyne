@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'">
+  <title>Mnemosyne</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <div class="options-bar">
+      <span class="options-tool" id="options-tool">Move Tool</span>
+      <span class="options-controls" id="options-controls"></span>
+      <span class="options-hint" id="options-hint"></span>
+    </div>
+
+    <nav class="toolbar" id="toolbar" aria-label="Tools"></nav>
+
+    <main class="workspace" id="workspace">
+      <canvas id="view-canvas"></canvas>
+      <div class="welcome" id="welcome">
+        <h1>Mnemosyne</h1>
+        <p class="version" id="version"></p>
+        <div class="welcome-actions">
+          <button class="btn primary" id="welcome-new">New image</button>
+          <button class="btn" id="welcome-open">Open image</button>
+        </div>
+        <p class="hint">Then ask the AI Assistant on the right to draw something.</p>
+        <div class="recovery" id="recovery" hidden>
+          <p id="recovery-text"></p>
+          <div class="welcome-actions">
+            <button class="btn primary" id="recovery-restore">Restore it</button>
+            <button class="btn" id="recovery-discard">Discard</button>
+          </div>
+        </div>
+        <div class="recent" id="recent" hidden>
+          <h2>Recent</h2>
+          <ul id="recent-list"></ul>
+        </div>
+      </div>
+    </main>
+
+    <aside class="panels">
+      <section class="panel">
+        <h2>Color</h2>
+        <div class="color-row">
+          <div class="swatches">
+            <button class="swatch fg" id="swatch-fg" title="Foreground color (click to change)"></button>
+            <button class="swatch bg" id="swatch-bg" title="Background color (click to change)"></button>
+          </div>
+          <input type="color" id="color-input" class="hidden-input" tabindex="-1" aria-hidden="true">
+          <span class="color-hint">X swaps, D resets</span>
+        </div>
+      </section>
+
+      <section class="panel layers-panel">
+        <div class="panel-head">
+          <h2>Layers</h2>
+          <div class="panel-actions">
+            <button class="icon-btn" id="layer-add" title="New layer">+</button>
+            <button class="icon-btn" id="layer-duplicate" title="Duplicate layer">&#x29C9;</button>
+            <button class="icon-btn" id="layer-delete" title="Delete layer">&minus;</button>
+          </div>
+        </div>
+        <div class="layer-props">
+          <select id="layer-blend" title="Blend mode: how the active layer mixes with the layers below"></select>
+          <label class="layer-opacity" title="Opacity of the active layer">Opacity <input type="number" id="layer-opacity" min="0" max="100" step="1" value="100" />%</label>
+        </div>
+        <ul class="layer-list" id="layer-list"><li class="empty">No image open.</li></ul>
+      </section>
+
+      <section class="panel ai-panel">
+        <div class="panel-head">
+          <h2>AI Assistant</h2>
+          <div class="panel-actions">
+            <select id="ai-provider" title="Which AI to use">
+              <option value="claude">Claude</option>
+              <option value="local">Local AI</option>
+            </select>
+            <button class="icon-btn" id="ai-new-chat" title="New chat (forget this conversation)">&#8635;</button>
+            <button class="icon-btn" id="ai-settings" title="AI Settings">&#9881;</button>
+          </div>
+        </div>
+        <div class="ai-log" id="ai-log" aria-live="polite"></div>
+        <form class="ai-form" id="ai-form">
+          <textarea id="ai-input" rows="3" placeholder="Ask me to draw or change something, e.g. &quot;draw a sunset over the sea&quot;"></textarea>
+          <div class="ai-form-row">
+            <span class="ai-status" id="ai-status"></span>
+            <button type="button" class="btn" id="ai-stop" hidden>Stop</button>
+            <button type="submit" class="btn primary" id="ai-send">Send</button>
+          </div>
+        </form>
+      </section>
+    </aside>
+
+    <footer class="status-bar">
+      <span id="status-left">Ready</span>
+      <span class="status-right">
+        <span id="status-cursor"></span>
+        <span id="status-size"></span>
+        <span id="status-zoom"></span>
+        <span id="status-version"></span>
+      </span>
+    </footer>
+  </div>
+
+  <!-- New image -->
+  <dialog id="new-dialog" class="modal">
+    <form method="dialog" id="new-form">
+      <h2>New Image</h2>
+      <label>Preset
+        <select id="new-preset">
+          <option value="1920x1080">Full HD (1920 x 1080)</option>
+          <option value="1280x720">HD (1280 x 720)</option>
+          <option value="1080x1080">Square (1080 x 1080)</option>
+          <option value="1080x1920">Phone (1080 x 1920)</option>
+          <option value="2480x3508">A4 paper, 300 dpi (2480 x 3508)</option>
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+      <div class="row">
+        <label>Width (px) <input type="number" id="new-width" min="1" max="16000" value="1920" required></label>
+        <label>Height (px) <input type="number" id="new-height" min="1" max="16000" value="1080" required></label>
+      </div>
+      <label>Background
+        <select id="new-bg">
+          <option value="white">White</option>
+          <option value="black">Black</option>
+          <option value="transparent">Transparent</option>
+        </select>
+      </label>
+      <div class="modal-actions">
+        <button value="cancel" class="btn" formnovalidate>Cancel</button>
+        <button value="ok" class="btn primary">Create</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Settings for a command (Image Size, Brightness/Contrast...) -->
+  <dialog id="form-dialog" class="modal">
+    <form method="dialog" id="form-dialog-form">
+      <h2 id="form-dialog-title"></h2>
+      <div id="form-dialog-body" class="form-body"></div>
+      <div class="modal-actions">
+        <button value="cancel" class="btn" formnovalidate>Cancel</button>
+        <button value="ok" class="btn primary" id="form-dialog-ok">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- AI settings -->
+  <dialog id="info-dialog" class="modal wide">
+    <form method="dialog">
+      <h2 id="info-title"></h2>
+      <div id="info-body" class="info-body"></div>
+      <div class="modal-actions"><button value="ok" class="btn primary">Close</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="ai-settings-dialog" class="modal wide">
+    <form method="dialog" id="ai-settings-form">
+      <h2>AI Settings</h2>
+
+      <fieldset>
+        <legend>Claude</legend>
+        <p class="help">Claude needs an API key from <a href="https://platform.claude.com/settings/keys" target="_blank">platform.claude.com</a>. You pay Anthropic per request, usually a few cents. The key is stored encrypted on this computer.</p>
+        <div class="row">
+          <label class="grow">API key <input type="password" id="set-key" placeholder="sk-ant-..." autocomplete="off"></label>
+          <button type="button" class="btn" id="set-key-remove">Remove key</button>
+        </div>
+        <p class="help" id="set-key-status"></p>
+        <div class="row">
+          <label>Model
+            <select id="set-claude-model">
+              <option value="claude-opus-5-5">Claude Opus 5.5 (best results)</option>
+              <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (faster, cheaper)</option>
+              <option value="claude-haiku-5-5">Claude Haiku 5.5 (fastest, cheapest)</option>
+            </select>
+          </label>
+          <label>Effort
+            <select id="set-claude-effort">
+              <option value="low">Low (quick)</option>
+              <option value="medium">Medium</option>
+              <option value="high">High (most careful)</option>
+            </select>
+          </label>
+        </div>
+        <label class="check"><input type="checkbox" id="set-send-image"> Let Claude see the image (recommended)</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Local AI</legend>
+        <p class="help">Runs free models on your own computer with <a href="https://ollama.com" target="_blank">Ollama</a> or <a href="https://lmstudio.ai" target="_blank">LM Studio</a>. Pick a model that supports "tools", such as Qwen or Llama 3.1+.</p>
+        <div class="row">
+          <label class="grow">Server address <input type="text" id="set-local-url" spellcheck="false"></label>
+          <label>Preset
+            <select id="set-local-preset">
+              <option value="">Choose...</option>
+              <option value="http://localhost:11434/v1">Ollama</option>
+              <option value="http://localhost:1234/v1">LM Studio</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label class="grow">Model <input type="text" id="set-local-model" list="local-model-list" spellcheck="false" placeholder="e.g. qwen2.5:7b"></label>
+          <datalist id="local-model-list"></datalist>
+          <button type="button" class="btn" id="set-find-models">Find models</button>
+        </div>
+        <p class="help" id="set-local-status"></p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Claude desktop app</legend>
+        <p class="help">Let the Claude app on this computer edit your images in Mnemosyne: ask Claude in its own chat window and watch it work here. Uses your Claude app account, no API key needed.</p>
+        <label class="check"><input type="checkbox" id="set-connector"> Let the Claude app use Mnemosyne</label>
+        <div class="row">
+          <button type="button" class="btn" id="set-connector-add">Add to Claude app</button>
+          <button type="button" class="btn" id="set-connector-copy">Copy setup</button>
+        </div>
+        <p class="help" id="set-connector-status"></p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Image generation</legend>
+        <p class="help">Create pictures from a description with Stable Diffusion running on your own computer (free). Works with <a href="https://github.com/lllyasviel/stable-diffusion-webui-forge" target="_blank">Forge</a>, AUTOMATIC1111 or SD.Next started with the <code>--api</code> option.</p>
+        <div class="row">
+          <label class="grow">Server address <input type="text" id="set-imagegen-url" spellcheck="false" placeholder="http://127.0.0.1:7860"></label>
+          <button type="button" class="btn" id="set-imagegen-test">Test</button>
+        </div>
+        <p class="help" id="set-imagegen-status"></p>
+      </fieldset>
+
+      <div class="modal-actions">
+        <button value="cancel" class="btn" formnovalidate>Cancel</button>
+        <button value="ok" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="renderer/app.js"></script>
+</body>
+</html>

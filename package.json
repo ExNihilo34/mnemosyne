@@ -1,0 +1,86 @@
+{
+  "name": "mnemosyne",
+  "productName": "Mnemosyne",
+  "version": "1.0.0",
+  "description": "A free, AI-first desktop image editor",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "backup": "node scripts/backup.js",
+    "test": "node tests/e2e.js && node tests/editing.js && node tests/selections.js && node tests/text-shapes.js && node tests/connector.js && node tests/files.js && node tests/polish.js && node tests/stability.js",
+    "dist": "electron-builder --win --x64 --publish never",
+    "pack": "electron-builder --dir --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.3.3",
+    "electron-builder": "26.18.1",
+    "playwright": "1.63.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.9.0"
+  },
+  "author": "ExNihilo34",
+  "license": "MIT",
+  "homepage": "https://github.com/ExNihilo34/mnemosyne",
+  "build": {
+    "appId": "io.github.exnihilo34.mnemosyne",
+    "productName": "Mnemosyne",
+    "copyright": "Copyright © 2026 ExNihilo34 and Mnemosyne contributors",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.txt"
+      }
+    ],
+    "asarUnpack": [
+      "src/mcp-bridge.js"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "mnem",
+        "name": "Mnemosyne project",
+        "description": "Mnemosyne project",
+        "role": "Editor",
+        "icon": "build/icon.png"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "Mnemosyne-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Mnemosyne",
+      "deleteAppDataOnUninstall": false
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "category": "Graphics",
+      "icon": "build/icon.png"
+    },
+    "publish": null
+  }
+}
