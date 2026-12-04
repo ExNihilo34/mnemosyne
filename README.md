@@ -81,6 +81,7 @@ To make a backup after raising the version number in `package.json`:
 ```
 npm run backup
 ```
+The backup needs Git, and it leaves out anything `.gitignore` keeps private, such as `.env` files, keys and certificates.
 
 ## Roadmap
 

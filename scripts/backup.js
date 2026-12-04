@@ -3,7 +3,11 @@
 // Zips the program's source files into the backups folder, named with the
 // current version number, e.g. backups/Mnemosyne_v0.1.0.zip.
 // Uses tools already built into the computer: tar on Windows 10/11, zip elsewhere.
+// Only files Git would upload go in (it asks Git for the list), so anything
+// .gitignore keeps private, such as .env files, keys and certificates, never
+// ends up in a backup zip. Changes not committed yet are included.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
@@ -14,7 +18,7 @@ const zipName = `Mnemosyne_v${version}.zip`;
 const zipPath = path.join(backupsDir, zipName);
 
 // What goes into each backup. Bulky or rebuildable things are left out.
-const INCLUDE = ['src', 'scripts', 'tests', 'package.json', 'package-lock.json', 'README.md', 'RELEASE_NOTES.md', 'LICENSE', 'build', '.github', '.gitignore'].filter((p) =>
+const INCLUDE = ['src', 'scripts', 'tests', 'package.json', 'package-lock.json', 'README.md', 'RELEASE_NOTES.md', 'CHANGELOG.md', 'SECURITY.md', 'VERSION', 'LICENSE', 'build', '.github', '.gitignore'].filter((p) =>
   fs.existsSync(path.join(root, p))
 );
 
@@ -26,11 +30,31 @@ if (fs.existsSync(zipPath)) {
   process.exit(1);
 }
 
-if (process.platform === 'win32') {
-  execFileSync('tar.exe', ['-a', '-c', '-f', zipPath, ...INCLUDE], { cwd: root, stdio: 'inherit' });
-} else {
-  execFileSync('zip', ['-r', '-q', zipPath, ...INCLUDE], { cwd: root, stdio: 'inherit' });
+let listed;
+try {
+  listed = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...INCLUDE], { cwd: root, encoding: 'utf8' });
+} catch {
+  console.error('The backup needs Git, so it can leave out the private files listed in .gitignore.');
+  console.error('Install Git from https://git-scm.com, then run "npm run backup" again in a copy of the project made with git clone.');
+  process.exit(1);
+}
+const files = [...new Set(listed.split('\0').filter((f) => f && fs.existsSync(path.join(root, f))))];
+if (!files.length) {
+  console.error('Git found no files to back up.');
+  process.exit(1);
+}
+
+const listFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-backup-')), 'files.txt');
+fs.writeFileSync(listFile, files.join('\n') + '\n');
+try {
+  if (process.platform === 'win32') {
+    execFileSync('tar.exe', ['-a', '-c', '-f', zipPath, '-T', listFile], { cwd: root, stdio: 'inherit' });
+  } else {
+    execFileSync('zip', ['-q', zipPath, '-@'], { cwd: root, input: fs.readFileSync(listFile), stdio: ['pipe', 'inherit', 'inherit'] });
+  }
+} finally {
+  fs.rmSync(path.dirname(listFile), { recursive: true, force: true });
 }
 
 const kb = (fs.statSync(zipPath).size / 1024).toFixed(1);
-console.log(`Backup saved: backups/${zipName} (${kb} KB)`);
+console.log(`Backup saved: backups/${zipName} (${kb} KB, ${files.length} files)`);
