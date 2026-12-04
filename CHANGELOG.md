@@ -3,6 +3,7 @@
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 ## Unreleased
+- The AI Assistant's Stop button now also stops a picture that Generate Image is still making, and image generation gives up with a clear message after 10 minutes if the Stable Diffusion server stops answering.
 - The Claude desktop app no longer opens Mnemosyne every time the Claude app starts. Mnemosyne now opens only when Claude actually uses one of its tools.
 - Edit > Paste from the menu now pastes text into text boxes (the API key field, the AI chat box). Before, only Ctrl+V worked there.
 - Opening a recent file that was moved or deleted now shows a short message instead of an error.

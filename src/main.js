@@ -468,6 +468,7 @@ function registerIpc() {
   });
   ipcMain.handle('imagegen:generate', (_e, requestId, params) => imagegen.generate(requestId, settings.getPublic().imageGenUrl, params));
   ipcMain.handle('imagegen:test', (_e, url) => imagegen.test(url));
+  ipcMain.handle('imagegen:cancel', (_e, requestId) => imagegen.cancel(requestId));
 
   ipcMain.handle('settings:get', () => settings.getPublic());
   ipcMain.handle('settings:set', (_e, patch) => settings.setPublic(patch));

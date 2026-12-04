@@ -12,6 +12,7 @@ function baseUrl(url) {
 
 function friendly(err, url) {
   if (err.name === 'AbortError') return 'Stopped.';
+  if (err.name === 'TimeoutError') return 'The image generator took too long (over 10 minutes).';
   const code = err.cause && err.cause.code;
   if (code === 'ECONNREFUSED' || code === 'ENOTFOUND' || /fetch failed/.test(err.message))
     return `No image generator answered at ${url}. Start Forge or AUTOMATIC1111 with the --api option, or fix the address in AI Settings.`;
@@ -52,7 +53,8 @@ async function generate(requestId, url, p) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-      signal: controller.signal,
+      // Stop cancels it, and a stuck server can't keep the app waiting forever.
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10 * 60 * 1000)]),
     });
     if (!res.ok) return { ok: false, error: `The image generator answered with an error (${res.status}).` };
     const data = await res.json();

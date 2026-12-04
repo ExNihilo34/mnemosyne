@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('mnemosyne', {
   imageGen: {
     generate: (requestId, params) => ipcRenderer.invoke('imagegen:generate', requestId, params),
     test: (url) => ipcRenderer.invoke('imagegen:test', url),
+    cancel: (requestId) => ipcRenderer.invoke('imagegen:cancel', requestId),
   },
   recovery: {
     save: (json, name) => ipcRenderer.invoke('recovery:save', json, name),

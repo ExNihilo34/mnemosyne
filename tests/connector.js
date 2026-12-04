@@ -134,6 +134,17 @@ function startBridge(infoFile, extraArgs = []) {
     msg = String(e);
   }
   assert(/No image generator answered/.test(msg), 'a missing generator gives a clear message');
+  // Stop cancels a picture that is still being made (here: a server that never answers)
+  const hang = http.createServer(() => {});
+  await new Promise((r) => hang.listen(0, '127.0.0.1', r));
+  await M((url) => window.mnemosyne.settings.set({ imageGenUrl: url }), `http://127.0.0.1:${hang.address().port}`);
+  const slow = X('generate_image', { prompt: 'x' }, 'ai').then(() => '', (e) => String(e));
+  await win.waitForTimeout(500);
+  await M(async () => (await import('./renderer/smart-tools.js')).cancelGenerate());
+  msg = await Promise.race([slow, new Promise((r) => setTimeout(() => r('still waiting'), 5000))]);
+  assert(/Stopped/.test(msg), `Stop cancels image generation (${msg})`);
+  hang.closeAllConnections();
+  hang.close();
 
   // ---------- new_document ----------
   await M(() => (window.__mnemosyne.app.doc.dirty = true));
