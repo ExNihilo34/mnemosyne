@@ -4,3 +4,14 @@ out/
 *.log
 .DS_Store
 Thumbs.db
+
+# Secrets and personal data (never upload)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+config.local.*
