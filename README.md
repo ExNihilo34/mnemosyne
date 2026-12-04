@@ -107,6 +107,7 @@ The key idea: every action is a **command** (in `src/renderer/commands.js`) with
 - `src/main/settings.js` stores settings; `src/main/files.js` opens and saves images.
 - `src/main/connector.js` lets the Claude app reach Mnemosyne; `src/mcp-bridge.js` is the small program the Claude app runs to talk to it (Model Context Protocol). `src/main/imagegen.js` talks to Stable Diffusion.
 - `src/preload.js` is the safe bridge between the window and your computer.
+- `src/index.html` lays out the window (menus, tool bar, panels); `src/styles.css` is its look; `src/icon.png` is the window icon.
 - `src/renderer/` runs inside the window:
   - `polish.js` crash recovery, recent files, Preferences, the Undo History window and the Help windows
   - `commands.js` the command engine and drawing commands; `edit-commands.js` brush, crop, resize, rotate and adjustment commands
@@ -120,7 +121,9 @@ The key idea: every action is a **command** (in `src/renderer/commands.js`) with
   - `app.js` connects menus, shortcuts and panels; `tools.js` the tool bar
 - `scripts/backup.js` makes the versioned backup zips.
 - `build/icon.png` is the app icon; the `build` section of `package.json` describes the installer.
-- `.github/workflows/` runs the tests on every pull request and builds the Windows installer.
+- `.github/workflows/` runs the tests on every pull request, builds the Windows installer, and scans every upload so keys and passwords can't slip into GitHub.
+- `tests/` holds the automated tests (see Tests below); `backups/` holds the compressed copy of each earlier version.
+- At the top: `RELEASE_NOTES.md` (what's in this version, in plain words), `CHANGELOG.md` (every change, version by version), `VERSION` (the current version number), `SECURITY.md` (how keys stay safe and how to report a problem), `LICENSE` (MIT), and `package.json` / `package-lock.json` (the app's settings and the exact parts it's built from).
 
 ## Tests
 
