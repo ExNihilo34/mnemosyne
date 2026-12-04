@@ -23,9 +23,18 @@ function fileFromArgs(argv) {
   return argv.slice(1).find((a) => /\.(mnem|png|jpe?g|webp|gif|bmp)$/i.test(a) && fs.existsSync(a)) || null;
 }
 
+// Reads a file for the window; a file that was moved or deleted gives a message, not a crash.
+function readForWindow(filePath) {
+  try {
+    return files.readImage(filePath);
+  } catch {
+    return { error: `Couldn't open ${path.basename(filePath)}. It may have been moved or deleted.` };
+  }
+}
+
 function openPathInWindow(filePath) {
   if (!filePath || !mainWindow) return;
-  const res = files.readImage(filePath);
+  const res = readForWindow(filePath);
   if (res && res.path) remember(res.path);
   mainWindow.webContents.send('open-file', res);
 }
@@ -363,7 +372,7 @@ function registerIpc() {
   });
   ipcMain.handle('file:open-path', (_e, filePath) => {
     if (typeof filePath !== 'string' || !filePath || !fs.existsSync(filePath)) return { error: "Couldn't find that file." };
-    const res = files.readImage(filePath);
+    const res = readForWindow(filePath);
     if (res && res.path) remember(res.path);
     return res;
   });
