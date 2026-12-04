@@ -117,6 +117,11 @@ const assert = (c, m) => {
   await M(() => window.__mnemosyne.menu('image.size'));
   await win.waitForSelector('#form-dialog[open]');
   await win.fill('#form-dialog-body input[type=number] >> nth=0', '200');
+  const sameOrder = await M(() => {
+    const [cancel, ok] = document.querySelectorAll('#form-dialog .modal-actions button:not([hidden])');
+    return cancel.value === 'cancel' && ok.value === 'ok' && cancel.getBoundingClientRect().x < ok.getBoundingClientRect().x;
+  });
+  assert(sameOrder, 'Tab reaches the dialog buttons in the order they appear (Cancel, then OK)');
   await win.press('#form-dialog-body input[type=number] >> nth=0', 'Enter');
   await win.waitForTimeout(100);
   assert(JSON.stringify(await size()) === '[200,150]', 'Enter in the Image Size dialog presses OK');

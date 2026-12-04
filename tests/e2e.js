@@ -29,7 +29,7 @@ const assert = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) pro
   await win.click('#welcome-new');
   await win.selectOption('#new-preset', '1280x720');
   await win.fill('#new-width', '800'); await win.fill('#new-height', '600');
-  await win.click('#new-form button[value=ok]');
+  await win.click('#new-form button.primary');
   await win.waitForTimeout(300);
   let info = await win.evaluate(() => window.__mnemosyne.app.doc.describe());
   assert(info.width === 800 && info.height === 600 && info.layers.length === 1, 'new 800x600 document with Background layer');
