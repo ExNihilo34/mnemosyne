@@ -16,7 +16,7 @@ A free, AI-first desktop image editor for Windows. Do anything by hand, or just 
 - Layers: blend modes (Multiply, Screen, Overlay and 12 more), opacity, Duplicate, Layer via Copy (Ctrl+J), Merge Down (Ctrl+E), Flatten, Bring Forward / Send Backward
 - Type tool: click to type, click text later to change it. Text layers stay editable.
 - Shape tool (rectangle, rounded rectangle, ellipse, line), Gradient tool, Paint Bucket
-- **Project files (.mnem)** keep your layers, text, blend modes and opacity so you can carry on later. PNG and JPG saves combine the layers into one picture.
+- **Project files (.mnem)** keep your layers, text, blend modes and opacity so you can carry on later. A project file can be up to 500 MB; if a project would be bigger (a very big photo with many layers), Mnemosyne says so instead of saving it. PNG and JPG saves combine the layers into one picture.
 - Smart tools: Remove Background, Select Subject, Auto Tone (Ctrl+Shift+L), and **Generate Image** with Stable Diffusion on your own computer
 - **Claude desktop app connector**: ask Claude in the Claude app and it edits your image in Mnemosyne
 - Double-click installer for Windows, `.mnem` files open in Mnemosyne, and you can drag pictures onto the window (onto an open image they become a new layer)

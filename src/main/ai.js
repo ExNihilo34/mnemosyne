@@ -25,6 +25,8 @@ function describeClaudeError(err) {
   if (err instanceof Anthropic.RateLimitError)
     return { kind: 'rate', message: 'Claude is rate limiting this key. Wait a moment and try again.' };
   if (err instanceof Anthropic.BadRequestError) return { kind: 'request', message: `Claude couldn't read the request: ${err.message}` };
+  if (err instanceof Anthropic.ContentTooLargeError)
+    return { kind: 'size', message: 'This chat has grown too big to send to Claude. Start a new chat (AI > New AI Chat, or the ↻ button in the AI Assistant panel) and ask again.' };
   if (err instanceof Anthropic.APIConnectionError)
     return { kind: 'network', message: "Couldn't reach Claude. Check your internet connection." };
   if (err instanceof Anthropic.APIError) return { kind: 'api', message: `Claude error ${err.status}: ${err.message}` };
@@ -49,6 +51,9 @@ async function claudeMessage(requestId, params) {
         tools: params.tools,
         messages: params.messages,
         output_config: { effort: params.effort || 'medium' },
+        // The chat is sent again with every request. Caching lets Claude reuse
+        // the part it has already read (cheaper and faster).
+        cache_control: { type: 'ephemeral' },
         // If a safety check declines the request, let Claude retry it on a
         // suitable fallback model automatically.
         betas: ['server-side-fallback-2026-07-01'],

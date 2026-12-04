@@ -66,6 +66,7 @@ export async function offerRecovery(loadProject) {
     const ok = await loadProject(json, info.name.replace(/\.[^.]+$/, '') + ' (recovered)');
     if (ok && app.doc) {
       app.doc.dirty = true; // still unsaved
+      recoveryOnDisk = true; // so saving the restored work deletes the copy
       emit('title');
     }
   };

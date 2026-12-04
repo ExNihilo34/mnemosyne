@@ -1,5 +1,6 @@
 // End-to-end test for v0.7: opening a file given when Mnemosyne starts
-// (double-click / "Open with"), and placing a dropped picture as a layer.
+// (double-click / "Open with"), placing a dropped picture as a layer, and the
+// size limits for opening and saving big project files and opening pictures.
 // Run with:  npm test   (on Linux servers without a screen: xvfb-run npm test)
 const { _electron: electron } = require('playwright');
 const path = require('path');
@@ -51,6 +52,52 @@ const RED_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAEUlEQVR4nGP4z8D
   assert(errors.length === 0, 'no errors: ' + (errors.join('; ') || 'none'));
   await M(() => (window.__mnemosyne.app.doc.dirty = false));
   await app.close();
+
+  // ---------- big project files ----------
+  // A layered project can be bigger than the 200 MB limit for pictures, and
+  // must still open. This one is 210 MB (its layer is tiny; the rest is padding).
+  const big = path.join(dir, 'big.mnem');
+  const head = `{"format":"mnemosyne-project","version":1,"width":3,"height":2,"active":0,"layers":[{"name":"Photo","png":"data:image/png;base64,${RED_PNG}"}],"padding":"`;
+  const fd = fs.openSync(big, 'w');
+  fs.writeSync(fd, head);
+  const chunk = Buffer.alloc(16 * 1024 * 1024, 'A');
+  for (let left = 210 * 1024 * 1024 - head.length - 2; left > 0; left -= chunk.length) fs.writeSync(fd, chunk, 0, Math.min(left, chunk.length));
+  fs.writeSync(fd, '"}');
+  fs.closeSync(fd);
+  const app2 = await electron.launch({ args: ['--no-sandbox', `--user-data-dir=${userData}`, root, big], executablePath: require('electron') });
+  const win2 = await app2.firstWindow();
+  const status2 = async (pattern) => {
+    let s = '';
+    for (let i = 0; i < 120 && !pattern.test(s); i++) {
+      await win2.waitForTimeout(250);
+      s = await win2.textContent('#status-left');
+    }
+    return s;
+  };
+  const openedBig = await status2(/big\.mnem/);
+  assert(/^Opened big\.mnem/.test(openedBig), `a 210 MB project opens (${openedBig})`);
+  // Over 500 MB is refused politely, and pictures keep their 200 MB limit.
+  const openPath = (p) => app2.evaluate(({ app }, file) => app.emit('second-instance', {}, ['Mnemosyne', file]), p);
+  const huge = path.join(dir, 'huge.mnem');
+  fs.closeSync(fs.openSync(huge, 'w'));
+  fs.truncateSync(huge, 501 * 1024 * 1024);
+  await openPath(huge);
+  const tooBigProject = await status2(/over 500 MB/);
+  assert(/too large to open \(over 500 MB\)/.test(tooBigProject), `a project over 500 MB is refused politely (${tooBigProject})`);
+  const hugePicture = path.join(dir, 'huge.png');
+  fs.closeSync(fs.openSync(hugePicture, 'w'));
+  fs.truncateSync(hugePicture, 201 * 1024 * 1024);
+  await openPath(hugePicture);
+  const tooBigPicture = await status2(/over 200 MB/);
+  assert(/too large to open \(over 200 MB\)/.test(tooBigPicture), `a picture over 200 MB is refused politely (${tooBigPicture})`);
+  await win2.evaluate(() => window.__mnemosyne.app.doc && (window.__mnemosyne.app.doc.dirty = false));
+  await app2.close();
+
+  // Saving a project over 500 MB is refused before anything is written, so
+  // every saved project opens again. (src/main/files.js runs in plain Node here.)
+  const tooBigSave = path.join(dir, 'too-big.mnem');
+  const refused = require('../src/main/files.js').writeImage(tooBigSave, '{"format":"mnemosyne-project"' + 'a'.repeat(500 * 1024 * 1024));
+  assert(refused && /over 500 MB/.test(refused.error || '') && !fs.existsSync(tooBigSave), `saving a project over 500 MB is refused and writes nothing (${refused && refused.error})`);
   fs.rmSync(path.dirname(userData), { recursive: true, force: true });
   fs.rmSync(dir, { recursive: true, force: true });
   console.log(process.exitCode ? 'SOME TESTS FAILED' : 'ALL TESTS PASSED');

@@ -201,8 +201,55 @@ const userData = path.join(home, 'profile');
   );
   assert(back && back.w === 64 && back.px.join() === '255,0,255,255', 'the work from before the crash is back');
 
-  await js('window.__mnemosyne.app.doc.dirty = false');
-  await app.close();
+  // ---------- choosing "Close Mnemosyne" after a crash keeps the copy ----------
+  await js("window.__mnemosyne.execute('draw_rectangle', { x: 20, y: 20, width: 8, height: 8, fill: '#0000ff' })");
+  const copiedAgain = await js("import('./renderer/polish.js').then((p) => p.autosave())");
+  assert(copiedAgain, 'the recovered work is copied again before the next crash');
+  const exited = new Promise((r) => app.process().once('exit', r));
+  await app.evaluate(({ dialog, BrowserWindow }) => {
+    dialog.showMessageBox = async () => ({ response: 1 }); // "Close Mnemosyne"
+    BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer();
+  });
+  await Promise.race([exited, new Promise((r) => setTimeout(r, 20000))]);
+  assert(fs.existsSync(path.join(userData, 'recovery.mnem')), 'closing Mnemosyne from the crash message keeps the recovery copy');
+  const next = await electron.launch({ args: ['--no-sandbox', `--user-data-dir=${userData}`, root], executablePath: require('electron') });
+  const nextWin = await next.firstWindow();
+  let offeredAfterClose = false;
+  for (let i = 0; i < 40 && !offeredAfterClose; i++) {
+    await nextWin.waitForTimeout(250);
+    offeredAfterClose = await nextWin.isVisible('#recovery');
+  }
+  assert(offeredAfterClose, 'the next start offers the unsaved work back');
+
+  // ---------- once the restored work is saved, the copy goes ----------
+  // Restore, save, then crash and choose "Close Mnemosyne": the next start
+  // must not offer back work that was already saved.
+  await nextWin.click('#recovery-restore');
+  let restored = false;
+  for (let i = 0; i < 40 && !restored; i++) {
+    await nextWin.waitForTimeout(100);
+    restored = await nextWin.evaluate(() => !!(window.__mnemosyne.app.doc && window.__mnemosyne.app.doc.dirty));
+  }
+  assert(restored, 'the copy is restored as unsaved work');
+  const savedTo = path.join(home, 'restored.mnem');
+  await next.evaluate(({ dialog }, file) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+  }, savedTo);
+  await nextWin.evaluate(() => window.__mnemosyne.menu('file.saveAs'));
+  const copyGone = () => !fs.existsSync(path.join(userData, 'recovery.mnem'));
+  let savedClean = false;
+  for (let i = 0; i < 100 && !(savedClean && copyGone()); i++) {
+    await nextWin.waitForTimeout(100);
+    savedClean = fs.existsSync(savedTo) && (await nextWin.evaluate(() => !window.__mnemosyne.app.doc.dirty));
+  }
+  assert(savedClean, 'the restored work is saved');
+  const nextExited = new Promise((r) => next.process().once('exit', r));
+  await next.evaluate(({ dialog, BrowserWindow }) => {
+    dialog.showMessageBox = async () => ({ response: 1 }); // "Close Mnemosyne"
+    BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer();
+  });
+  await Promise.race([nextExited, new Promise((r) => setTimeout(r, 20000))]);
+  assert(copyGone(), 'after the restored work is saved, a crash and "Close Mnemosyne" leave no old copy to offer back');
   fs.rmSync(home, { recursive: true, force: true });
   console.log(process.exitCode ? 'SOME TESTS FAILED' : 'ALL TESTS PASSED');
 })().catch((e) => {

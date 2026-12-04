@@ -56,10 +56,34 @@ function localTools() {
   return aiCommands().map((c) => ({ type: 'function', function: { name: c.name, description: c.description, parameters: stripFormat(c.params) } }));
 }
 
-export function snapshot() {
+// A picture of the image. The AI Assistant's chat sends a JPEG: it is about
+// 7 times smaller than a PNG, and every picture in a chat is sent again with
+// each request, so PNGs of photos made a chat too big to send after a few
+// requests. JPEG has no see-through parts, so those are shown on a grey and
+// white checkerboard, as on screen (plain white would hide a cut-out made on a
+// white background). The layers are blended first, so blend modes mix with
+// the layers below them, not with the checkerboard.
+const CHECKER_SQUARE = 16;
+export function snapshot(type = 'image/png') {
+  const jpeg = type === 'image/jpeg';
   const { canvas, scale } = app.doc.composite({ maxSize: IMAGE_MAX_SIDE });
-  const dataUrl = canvas.toDataURL('image/png');
-  return { base64: dataUrl.slice(dataUrl.indexOf(',') + 1), width: canvas.width, height: canvas.height, scale };
+  if (jpeg) {
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = CHECKER_SQUARE * 2;
+    const t = tile.getContext('2d');
+    t.fillStyle = '#ffffff';
+    t.fillRect(0, 0, tile.width, tile.height);
+    t.fillStyle = '#d6d6d6';
+    t.fillRect(0, 0, CHECKER_SQUARE, CHECKER_SQUARE);
+    t.fillRect(CHECKER_SQUARE, CHECKER_SQUARE, CHECKER_SQUARE, CHECKER_SQUARE);
+    const ctx = canvas.getContext('2d');
+    ctx.globalCompositeOperation = 'destination-over'; // behind the image
+    ctx.fillStyle = ctx.createPattern(tile, 'repeat');
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  const dataUrl = jpeg ? canvas.toDataURL('image/jpeg', 0.85) : canvas.toDataURL('image/png');
+  return { base64: dataUrl.slice(dataUrl.indexOf(',') + 1), mediaType: jpeg ? 'image/jpeg' : 'image/png', width: canvas.width, height: canvas.height, scale };
 }
 
 export function imageNote(shot) {
@@ -154,7 +178,7 @@ async function runTool(name, input, turn, onEvent) {
     turn.beforeCommand(cmd, input || {});
     const result = await execute(name, input || {}, { source: 'ai' });
     onEvent({ type: 'tool', name, label: cmd.label, ok: true });
-    if (name === 'view_canvas') return { image: snapshot(), text: 'Here is the image as it looks now.' };
+    if (name === 'view_canvas') return { image: snapshot('image/jpeg'), text: 'Here is the image as it looks now.' };
     return { text: JSON.stringify(result ?? { ok: true }) };
   } catch (err) {
     onEvent({ type: 'tool', name, label: cmd ? cmd.label : name, ok: false, message: err.message });
@@ -168,12 +192,17 @@ function checkCancelled() {
 
 // ---------- Claude ----------
 
+// Only Claude is sent pictures (local models can't see them).
+const CLAUDE_EXTRA = `
+
+Note: in the pictures of the image you are sent, see-through (transparent) areas show as a grey and white checkerboard, the same way Mnemosyne shows them on screen. The checkerboard is not part of the image.`;
+
 async function runClaude(prompt, settings, onEvent, turn) {
   const messages = conversations.claude;
   const userContent = [];
   if (settings.sendCanvasImage) {
-    const shot = snapshot();
-    userContent.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: shot.base64 } });
+    const shot = snapshot('image/jpeg');
+    userContent.push({ type: 'image', source: { type: 'base64', media_type: shot.mediaType, data: shot.base64 } });
     userContent.push({ type: 'text', text: `Current image. ${imageNote(shot)}` });
   }
   userContent.push({ type: 'text', text: `Document: ${docSummary()}` });
@@ -194,7 +223,7 @@ async function runClaude(prompt, settings, onEvent, turn) {
     const res = await window.mnemosyne.ai.claude(running.requestId, {
       model: settings.claudeModel,
       effort: settings.claudeEffort,
-      system: SYSTEM_PROMPT,
+      system: SYSTEM_PROMPT + CLAUDE_EXTRA,
       tools,
       messages,
     });
@@ -229,7 +258,7 @@ async function runClaude(prompt, settings, onEvent, turn) {
       const r = await runTool(use.name, use.input, turn, onEvent);
       const content = r.image
         ? [
-            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: r.image.base64 } },
+            { type: 'image', source: { type: 'base64', media_type: r.image.mediaType, data: r.image.base64 } },
             { type: 'text', text: `${r.text} ${imageNote(r.image)}` },
           ]
         : r.text;
