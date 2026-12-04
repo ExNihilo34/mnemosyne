@@ -35,7 +35,8 @@ try {
   listed = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...INCLUDE], { cwd: root, encoding: 'utf8' });
 } catch {
   console.error('The backup needs Git, so it can leave out the private files listed in .gitignore.');
-  console.error('Install Git from https://git-scm.com, then run "npm run backup" again in a copy of the project made with git clone.');
+  console.error('Install Git from https://git-scm.com (on Windows, Git for Windows: GitHub Desktop alone does not add the "git" command),');
+  console.error('then open a new terminal and run "npm run backup" again in a copy of the project cloned with Git or GitHub Desktop.');
   process.exit(1);
 }
 const files = [...new Set(listed.split('\0').filter((f) => f && fs.existsSync(path.join(root, f))))];

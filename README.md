@@ -81,7 +81,7 @@ To make a backup after raising the version number in `package.json`:
 ```
 npm run backup
 ```
-The backup needs Git, and it leaves out anything `.gitignore` keeps private, such as `.env` files, keys and certificates.
+The backup needs the `git` command. On Windows, install [Git for Windows](https://git-scm.com) (GitHub Desktop alone doesn't add it). The backup leaves out anything `.gitignore` keeps private, such as `.env` files, keys and certificates.
 
 ## Roadmap
 
