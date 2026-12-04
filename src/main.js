@@ -143,6 +143,7 @@ function createWindow() {
   // If the window's drawing part crashes or freezes, offer to reload it.
   // Unsaved work comes back through crash recovery.
   let reloadingAfterHang = false;
+  let keepRecovery = false; // closing after a crash keeps the copy for the next start
   mainWindow.webContents.on('render-process-gone', async (_e, details) => {
     if (details.reason === 'clean-exit' || !mainWindow) return;
     if (reloadingAfterHang) {
@@ -160,7 +161,10 @@ function createWindow() {
     });
     if (!mainWindow) return;
     if (response === 0) mainWindow.webContents.reload();
-    else mainWindow.destroy();
+    else {
+      keepRecovery = true;
+      mainWindow.destroy();
+    }
   });
   let askingAboutHang = false;
   mainWindow.on('unresponsive', async () => {
@@ -186,8 +190,8 @@ function createWindow() {
   mainWindow.on('closed', () => {
     mainWindow = null;
     // Closed on purpose (saved, or the person chose to throw work away), so
-    // there is nothing to recover next time.
-    clearRecovery();
+    // there is nothing to recover next time. After a crash, the copy is kept.
+    if (!keepRecovery) clearRecovery();
   });
 }
 
