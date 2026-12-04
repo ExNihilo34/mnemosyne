@@ -8,13 +8,16 @@ const os = require('os');
 const { fork } = require('child_process');
 const root = path.resolve(__dirname, '..');
 const S = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-test-'));
+// Its own settings folder, so `npm test` never touches the real Mnemosyne
+// settings (saved API key, AI settings, recent files).
+const userData = path.join(S, 'profile');
 process.env.MOCK_PORT = process.env.MOCK_PORT || '47811';
 process.env.MOCK_LOG = path.join(S, 'mock.log');
 const mock = fork(path.join(__dirname, 'mock-ai-server.js'), { env: process.env, stdio: 'ignore' });
 const assert = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
 (async () => {
   await new Promise((r) => setTimeout(r, 500)); // let the fake server start
-  const app = await electron.launch({ args: ['--no-sandbox', root], executablePath: require('electron'),
+  const app = await electron.launch({ args: ['--no-sandbox', `--user-data-dir=${userData}`, root], executablePath: require('electron'),
     env: { ...process.env, ANTHROPIC_BASE_URL: 'http://127.0.0.1:47811' } });
   const win = await app.firstWindow();
   const errors = [];

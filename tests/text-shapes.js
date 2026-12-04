@@ -6,13 +6,16 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const root = path.resolve(__dirname, '..');
+// Each run gets its own settings folder, so `npm test` never touches the real
+// Mnemosyne settings (saved API key, AI settings, recent files).
+const userData = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-profile-')), 'profile');
 const assert = (c, m) => {
   console.log((c ? 'PASS ' : 'FAIL ') + m);
   if (!c) process.exitCode = 1;
 };
 
 (async () => {
-  const app = await electron.launch({ args: ['--no-sandbox', root], executablePath: require('electron') });
+  const app = await electron.launch({ args: ['--no-sandbox', `--user-data-dir=${userData}`, root], executablePath: require('electron') });
   const win = await app.firstWindow();
   const errors = [];
   win.on('console', (m) => m.type() === 'error' && errors.push(m.text()));

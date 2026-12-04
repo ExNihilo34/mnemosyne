@@ -127,7 +127,7 @@ The key idea: every action is a **command** (in `src/renderer/commands.js`) with
 
 ## Tests
 
-`npm test` opens Mnemosyne automatically and checks files, layers, undo, zoom, the painting and editing tools, selections, filters, blend modes, the clipboard, text, shapes, project files, smart tools, the Claude app connector, crash recovery (including a real crash and reload), recent files, Undo History, Preferences, size limits, and the AI Assistant. The AI part uses a fake Claude and a fake local server, so it costs nothing and needs no API key.
+`npm test` opens Mnemosyne automatically and checks files, layers, undo, zoom, the painting and editing tools, selections, filters, blend modes, the clipboard, text, shapes, project files, smart tools, the Claude app connector, crash recovery (including a real crash and reload), recent files, Undo History, Preferences, size limits, and the AI Assistant. The AI part uses a fake Claude and a fake local server, so it costs nothing and needs no API key. Each test run uses its own temporary settings folder, so your saved API key and settings are left alone.
 
 ## Licence
 
