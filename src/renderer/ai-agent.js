@@ -16,7 +16,6 @@ You change the image only through the tools provided. Each tool is a real Mnemos
 
 How the image works:
 - Coordinates are in image pixels. (0, 0) is the top-left corner; x grows to the right and y grows downward.
-- The pictures of the image you are sent show see-through (transparent) areas as white.
 - The image is a stack of layers. Drawing tools paint on the active layer unless you pass layer_id.
 - When you start drawing, Mnemosyne gives you a fresh layer named after the request, so your drawing stays separate from the person's work. Use add_layer when separate parts deserve their own layers (for example "Sky", "Mountains", "Sun").
 - Editing tools (adjust_*, filter_*, invert_colors, desaturate, erase_stroke, move_layer) change an existing layer: pick the right one with select_layer or layer_id. For "make the photo warmer/brighter" that's usually the layer holding the photo.
@@ -60,10 +59,29 @@ function localTools() {
 // A picture of the image. The AI Assistant's chat sends a JPEG: it is about
 // 7 times smaller than a PNG, and every picture in a chat is sent again with
 // each request, so PNGs of photos made a chat too big to send after a few
-// requests. JPEG has no see-through parts, so those are shown on white.
+// requests. JPEG has no see-through parts, so those are shown on a grey and
+// white checkerboard, as on screen (plain white would hide a cut-out made on a
+// white background). The layers are blended first, so blend modes mix with
+// the layers below them, not with the checkerboard.
+const CHECKER_SQUARE = 16;
 export function snapshot(type = 'image/png') {
   const jpeg = type === 'image/jpeg';
-  const { canvas, scale } = app.doc.composite({ maxSize: IMAGE_MAX_SIDE, background: jpeg ? '#ffffff' : null });
+  const { canvas, scale } = app.doc.composite({ maxSize: IMAGE_MAX_SIDE });
+  if (jpeg) {
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = CHECKER_SQUARE * 2;
+    const t = tile.getContext('2d');
+    t.fillStyle = '#ffffff';
+    t.fillRect(0, 0, tile.width, tile.height);
+    t.fillStyle = '#d6d6d6';
+    t.fillRect(0, 0, CHECKER_SQUARE, CHECKER_SQUARE);
+    t.fillRect(CHECKER_SQUARE, CHECKER_SQUARE, CHECKER_SQUARE, CHECKER_SQUARE);
+    const ctx = canvas.getContext('2d');
+    ctx.globalCompositeOperation = 'destination-over'; // behind the image
+    ctx.fillStyle = ctx.createPattern(tile, 'repeat');
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.globalCompositeOperation = 'source-over';
+  }
   const dataUrl = jpeg ? canvas.toDataURL('image/jpeg', 0.85) : canvas.toDataURL('image/png');
   return { base64: dataUrl.slice(dataUrl.indexOf(',') + 1), mediaType: jpeg ? 'image/jpeg' : 'image/png', width: canvas.width, height: canvas.height, scale };
 }
@@ -174,6 +192,11 @@ function checkCancelled() {
 
 // ---------- Claude ----------
 
+// Only Claude is sent pictures (local models can't see them).
+const CLAUDE_EXTRA = `
+
+Note: in the pictures of the image you are sent, see-through (transparent) areas show as a grey and white checkerboard, the same way Mnemosyne shows them on screen. The checkerboard is not part of the image.`;
+
 async function runClaude(prompt, settings, onEvent, turn) {
   const messages = conversations.claude;
   const userContent = [];
@@ -200,7 +223,7 @@ async function runClaude(prompt, settings, onEvent, turn) {
     const res = await window.mnemosyne.ai.claude(running.requestId, {
       model: settings.claudeModel,
       effort: settings.claudeEffort,
-      system: SYSTEM_PROMPT,
+      system: SYSTEM_PROMPT + CLAUDE_EXTRA,
       tools,
       messages,
     });

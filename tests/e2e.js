@@ -149,6 +149,7 @@ const assert = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) pro
   const isJpeg = (img) => img.source.media_type === 'image/jpeg' && Buffer.from(img.source.data, 'base64').subarray(0, 2).toString('hex') === 'ffd8';
   assert(isJpeg(first.body.messages[0].content[0]), 'canvas image is sent as a JPEG');
   assert(first.body.cache_control && first.body.cache_control.type === 'ephemeral', 'request asks Claude to cache the chat');
+  assert(/checkerboard/.test(first.body.system), 'Claude is told see-through areas show as a checkerboard in its pictures');
   assert(first.body.tools.length >= 14 && !JSON.stringify(first.body.tools).includes('"format"'), `tools sent (${first.body.tools.length}), no custom "format" keys`);
   const second = mlog[1].body.messages;
   const results = second.at(-1).content;
@@ -189,6 +190,8 @@ const assert = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) pro
   const toolMsgs = llog[1].body.messages.filter(m => m.role === 'tool');
   assert(toolMsgs.length === 3 && toolMsgs[2].content.includes('not valid JSON'), 'bad JSON from local model handled');
   assert(llog[0].body.tools[0].type === 'function', 'local request uses function tools');
+  const localSystem = llog[0].body.messages[0];
+  assert(localSystem.role === 'system' && !/checkerboard|pictures of the image you are sent/.test(localSystem.content), 'local models (which get no pictures) are not told about pictures they are sent');
 
   // Unreachable local server gives a friendly error
   await win.evaluate(() => window.mnemosyne.settings.set({ localBaseUrl: 'http://127.0.0.1:9/v1' }));
@@ -212,6 +215,34 @@ const assert = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) pro
   }
   assert(savedByEnter, 'Enter in AI Settings saves the key');
   await win.evaluate(() => window.mnemosyne.settings.setApiKey(''));
+
+  // The AI's JPEG pictures (sent with each request and by view_canvas) show
+  // see-through areas as a grey and white checkerboard, as on screen, so Claude
+  // can tell a cut-out from white. Blend modes mix with the layers, not a background.
+  await win.evaluate(() => { window.__mnemosyne.app.doc.dirty = false; });
+  const aiPicture = () => win.evaluate(async () => {
+    const shot = (await import('./renderer/ai-agent.js')).snapshot('image/jpeg');
+    const img = new Image();
+    img.src = `data:${shot.mediaType};base64,${shot.base64}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    const at = (x, y) => Array.from(g.getImageData(x, y, 1, 1).data.slice(0, 3));
+    return { type: shot.mediaType, grey: at(8, 8), white: at(24, 8), painted: at(40, 40) };
+  });
+  await win.evaluate(() => window.__mnemosyne.newDocument({ width: 64, height: 64, background: 'transparent' }));
+  await win.evaluate(() => window.__mnemosyne.execute('draw_rectangle', { x: 32, y: 32, width: 32, height: 32, fill: '#ffffff' }));
+  const cutOut = await aiPicture();
+  const near = (p, v) => p.every((c) => Math.abs(c - v) <= 12);
+  assert(cutOut.type === 'image/jpeg' && near(cutOut.grey, 214) && near(cutOut.white, 255), `a see-through area shows as a grey and white checkerboard in the AI's picture (${cutOut.grey} / ${cutOut.white})`);
+  assert(near(cutOut.painted, 255), `white paint over the checkerboard stays white (${cutOut.painted})`);
+  await win.evaluate(() => { window.__mnemosyne.app.doc.dirty = false; });
+  await win.evaluate(() => window.__mnemosyne.newDocument({ width: 64, height: 64, background: '#ff0000' }));
+  await win.evaluate(() => window.__mnemosyne.execute('set_layer_blend_mode', { layer_id: window.__mnemosyne.app.doc.layers[0].id, blend_mode: 'difference' }));
+  const blended = (await aiPicture()).grey;
+  assert(blended[0] > 230 && blended[1] < 30 && blended[2] < 30, `a bottom layer in Difference mode looks as on screen in the AI's picture, not inverted (${blended})`);
   console.log('errors:', errors.length ? errors : 'none');
   await win.evaluate(() => { window.__mnemosyne.app.doc.dirty = false; });
   await app.close();
