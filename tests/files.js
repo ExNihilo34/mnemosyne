@@ -51,6 +51,7 @@ const RED_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAEUlEQVR4nGP4z8D
   assert(errors.length === 0, 'no errors: ' + (errors.join('; ') || 'none'));
   await M(() => (window.__mnemosyne.app.doc.dirty = false));
   await app.close();
+  fs.rmSync(path.dirname(userData), { recursive: true, force: true });
   fs.rmSync(dir, { recursive: true, force: true });
   console.log(process.exitCode ? 'SOME TESTS FAILED' : 'ALL TESTS PASSED');
 })().catch((e) => {

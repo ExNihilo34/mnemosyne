@@ -207,6 +207,7 @@ const assert = (c, m) => {
   assert(errors.length === 0, 'no errors in the console');
   await M(() => (window.__mnemosyne.app.doc.dirty = false));
   await app.close();
+  fs.rmSync(path.dirname(userData), { recursive: true, force: true });
   console.log(process.exitCode ? 'SOME TESTS FAILED' : 'ALL TESTS PASSED');
 })().catch((e) => {
   console.error(e);

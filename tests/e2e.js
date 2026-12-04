@@ -205,5 +205,6 @@ const assert = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) pro
   await win.evaluate(() => { window.__mnemosyne.app.doc.dirty = false; });
   await app.close();
   mock.kill();
+  fs.rmSync(S, { recursive: true, force: true });
   console.log(process.exitCode ? 'SOME TESTS FAILED' : 'ALL TESTS PASSED');
 })().catch(e => { console.error(e); mock.kill(); process.exit(1); });
