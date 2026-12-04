@@ -3,6 +3,7 @@
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 ## Unreleased
+- The Claude desktop app no longer opens Mnemosyne every time the Claude app starts. Mnemosyne now opens only when Claude actually uses one of its tools.
 - Edit > Paste from the menu now pastes text into text boxes (the API key field, the AI chat box). Before, only Ctrl+V worked there.
 - Opening a recent file that was moved or deleted now shows a short message instead of an error.
 - Save (Ctrl+S) on an opened GIF or BMP picture now asks where to save instead of overwriting the original with PNG data under the old name.

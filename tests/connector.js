@@ -36,8 +36,8 @@ function fakeGenerator(png) {
 }
 
 // Talks MCP to the bridge the way the Claude app does.
-function startBridge(infoFile) {
-  const child = spawn(process.execPath, [path.join(root, 'src', 'mcp-bridge.js'), '--info', infoFile], { stdio: ['pipe', 'pipe', 'pipe'] });
+function startBridge(infoFile, extraArgs = []) {
+  const child = spawn(process.execPath, [path.join(root, 'src', 'mcp-bridge.js'), '--info', infoFile, ...extraArgs], { stdio: ['pipe', 'pipe', 'pipe'] });
   let buf = '';
   const waiting = new Map();
   child.stdout.on('data', (d) => {
@@ -186,6 +186,18 @@ function startBridge(infoFile) {
   const off = await bridge.request('tools/call', { name: 'get_document_info', arguments: {} });
   assert(off.result.isError && /not running/.test(off.result.content[0].text), 'with the connector off, Claude is told to turn it on');
   bridge.child.kill();
+
+  // The Claude app asks for the tool list every time it starts. When Mnemosyne
+  // isn't reachable, the bridge answers from the saved list instead of opening it.
+  const marker = path.join(path.dirname(st.infoFile), 'launched.txt');
+  const launcher = path.join(path.dirname(st.infoFile), 'pretend-launch.js');
+  fs.writeFileSync(launcher, `require('fs').writeFileSync(${JSON.stringify(marker)}, 'opened');`);
+  const quiet = startBridge(st.infoFile, ['--launch', process.execPath, launcher]);
+  await quiet.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+  const saved = await quiet.request('tools/list', {});
+  await new Promise((r) => setTimeout(r, 500));
+  assert(saved.result && saved.result.tools.length === names.length && !fs.existsSync(marker), 'starting the Claude app does not open Mnemosyne (tools/list uses the saved list)');
+  quiet.child.kill();
 
   // AI Settings shows the new sections
   await M(() => window.__mnemosyne.menu('ai.settings'));
