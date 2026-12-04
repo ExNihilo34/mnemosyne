@@ -442,6 +442,9 @@ function registerIpc() {
     await clipboard.write([new ClipboardItem({ 'image/png': blob })]);
     return true;
   });
+  // Edit > Paste while typing in a text box. The page itself isn't allowed to
+  // paste, so the main process does it, the same way Ctrl+V does.
+  ipcMain.handle('clipboard:paste-text', (e) => e.sender.paste());
   ipcMain.handle('clipboard:read-image', async () => {
     for (const item of await clipboard.read()) {
       if (!item.types.includes('image/png')) continue;

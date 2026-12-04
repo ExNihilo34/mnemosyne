@@ -568,7 +568,7 @@ function typingInField() {
 }
 
 function clipboardAction(kind) {
-  if (typingInField()) return document.execCommand(kind);
+  if (typingInField()) return kind === 'paste' ? window.mnemosyne.clipboard.pasteText() : document.execCommand(kind);
   if (document.querySelector('dialog[open]')) return;
   if (kind === 'paste') {
     if (!app.doc) return status('Open or create an image first.');

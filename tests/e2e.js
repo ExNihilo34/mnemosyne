@@ -115,6 +115,14 @@ const assert = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) pro
   await win.evaluate(() => window.__mnemosyne.menu('edit.undo'));
   assert((await win.evaluate(() => window.__mnemosyne.app.doc.layers.length)) === layersBefore, 'undo in text box leaves image alone');
   await win.fill('#ai-input', '');
+  // Edit > Paste from the menu pastes text into the text box
+  await app.evaluate(({ clipboard }) => clipboard.writeText('pasted from the menu'));
+  await win.click('#ai-input');
+  await win.evaluate(() => window.__mnemosyne.menu('edit.paste'));
+  await win.waitForTimeout(200);
+  assert((await win.inputValue('#ai-input')) === 'pasted from the menu', 'Edit > Paste works in a text box');
+  assert((await win.evaluate(() => window.__mnemosyne.app.doc.layers.length)) === layersBefore, 'pasting text leaves the image alone');
+  await win.fill('#ai-input', '');
 
   // ---------- AI: Claude (mock) ----------
   await win.evaluate(() => window.mnemosyne.settings.setApiKey('sk-ant-test-key'));

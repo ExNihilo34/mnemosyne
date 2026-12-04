@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('mnemosyne', {
   clipboard: {
     writeImage: (dataUrl) => ipcRenderer.invoke('clipboard:write-image', dataUrl),
     readImage: () => ipcRenderer.invoke('clipboard:read-image'),
+    pasteText: () => ipcRenderer.invoke('clipboard:paste-text'),
   },
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
