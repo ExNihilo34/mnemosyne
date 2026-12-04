@@ -1,6 +1,6 @@
 // End-to-end test for v0.7: opening a file given when Mnemosyne starts
 // (double-click / "Open with"), placing a dropped picture as a layer, and the
-// size limits for opening big project files and pictures.
+// size limits for opening and saving big project files and opening pictures.
 // Run with:  npm test   (on Linux servers without a screen: xvfb-run npm test)
 const { _electron: electron } = require('playwright');
 const path = require('path');
@@ -92,6 +92,12 @@ const RED_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAEUlEQVR4nGP4z8D
   assert(/too large to open \(over 200 MB\)/.test(tooBigPicture), `a picture over 200 MB is refused politely (${tooBigPicture})`);
   await win2.evaluate(() => window.__mnemosyne.app.doc && (window.__mnemosyne.app.doc.dirty = false));
   await app2.close();
+
+  // Saving a project over 500 MB is refused before anything is written, so
+  // every saved project opens again. (src/main/files.js runs in plain Node here.)
+  const tooBigSave = path.join(dir, 'too-big.mnem');
+  const refused = require('../src/main/files.js').writeImage(tooBigSave, '{"format":"mnemosyne-project"' + 'a'.repeat(500 * 1024 * 1024));
+  assert(refused && /over 500 MB/.test(refused.error || '') && !fs.existsSync(tooBigSave), `saving a project over 500 MB is refused and writes nothing (${refused && refused.error})`);
   fs.rmSync(path.dirname(userData), { recursive: true, force: true });
   fs.rmSync(dir, { recursive: true, force: true });
   console.log(process.exitCode ? 'SOME TESTS FAILED' : 'ALL TESTS PASSED');
