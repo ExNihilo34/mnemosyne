@@ -181,6 +181,18 @@ const assert = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) pro
 
   await win.evaluate(() => window.mnemosyne.settings.set({ aiProvider: 'claude', localBaseUrl: 'http://localhost:11434/v1', localModel: '' }));
   await win.evaluate(() => window.mnemosyne.settings.setApiKey(''));
+  // Pressing Enter after pasting the key in AI Settings saves it (it used to press Cancel)
+  await win.evaluate(() => window.__mnemosyne.menu('ai.settings'));
+  await win.waitForSelector('#ai-settings-dialog[open]');
+  await win.fill('#set-key', 'sk-ant-enter-key');
+  await win.press('#set-key', 'Enter');
+  let savedByEnter = false;
+  for (let i = 0; i < 20 && !savedByEnter; i++) {
+    await win.waitForTimeout(100);
+    savedByEnter = (await win.evaluate(() => window.mnemosyne.settings.get())).hasApiKey;
+  }
+  assert(savedByEnter, 'Enter in AI Settings saves the key');
+  await win.evaluate(() => window.mnemosyne.settings.setApiKey(''));
   console.log('errors:', errors.length ? errors : 'none');
   await win.evaluate(() => { window.__mnemosyne.app.doc.dirty = false; });
   await app.close();

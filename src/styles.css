@@ -262,7 +262,8 @@ select:focus, input:focus, textarea:focus { outline: 1px solid var(--bg-active);
 .form-body .range-head { display: flex; justify-content: space-between; align-items: center; }
 .form-body .range-head input { width: 70px; }
 .form-body input[type="range"] { width: 100%; accent-color: var(--bg-active); }
-.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+/* The OK button comes first in the page so Enter presses it; row-reverse still shows it on the right. */
+.modal-actions { display: flex; flex-direction: row-reverse; justify-content: flex-start; gap: 8px; margin-top: 4px; }
 
 /* Type tool: the box you type into, floating over the image */
 .text-editor {

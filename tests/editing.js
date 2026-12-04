@@ -112,6 +112,14 @@ const assert = (c, m) => {
   assert(JSON.stringify(await size()) === '[200,150]', 'Image Size resized to 200x150');
   p = await px(50, 25, 0);
   assert(p[0] > 200 && p[1] < 80, `resized image still shows the red stroke (${p})`);
+  // Pressing Enter in a dialog presses OK, not Cancel
+  await undo();
+  await M(() => window.__mnemosyne.menu('image.size'));
+  await win.waitForSelector('#form-dialog[open]');
+  await win.fill('#form-dialog-body input[type=number] >> nth=0', '200');
+  await win.press('#form-dialog-body input[type=number] >> nth=0', 'Enter');
+  await win.waitForTimeout(100);
+  assert(JSON.stringify(await size()) === '[200,150]', 'Enter in the Image Size dialog presses OK');
 
   // Canvas size, rotate, flip
   await M(() => window.__mnemosyne.execute('resize_canvas', { width: 300, height: 150, anchor: 'left' }));
