@@ -81,6 +81,7 @@ To make a backup after raising the version number in `package.json`:
 ```
 npm run backup
 ```
+The backup needs the `git` command. On Windows, install [Git for Windows](https://git-scm.com) (GitHub Desktop alone doesn't add it). The backup leaves out anything `.gitignore` keeps private, such as `.env` files, keys and certificates.
 
 ## Roadmap
 
@@ -121,13 +122,13 @@ The key idea: every action is a **command** (in `src/renderer/commands.js`) with
   - `app.js` connects menus, shortcuts and panels; `tools.js` the tool bar
 - `scripts/backup.js` makes the versioned backup zips.
 - `build/icon.png` is the app icon; the `build` section of `package.json` describes the installer.
-- `.github/workflows/` runs the tests on every pull request, builds the Windows installer, and scans every upload so keys and passwords can't slip into GitHub.
+- `.github/workflows/` runs the tests on every pull request, builds the Windows installer, and runs a secret scan. The scan checks every push and pull request (and the whole history once a week) and flags any key or password it finds, so it can be removed and the key changed. It runs after the upload, so it can't stop one, and it doesn't look inside the backup zips.
 - `tests/` holds the automated tests (see Tests below); `backups/` holds the compressed copy of each earlier version.
 - At the top: `RELEASE_NOTES.md` (what's in this version, in plain words), `CHANGELOG.md` (every change, version by version), `VERSION` (the current version number), `SECURITY.md` (how keys stay safe and how to report a problem), `LICENSE` (MIT), and `package.json` / `package-lock.json` (the app's settings and the exact parts it's built from).
 
 ## Tests
 
-`npm test` opens Mnemosyne automatically and checks files, layers, undo, zoom, the painting and editing tools, selections, filters, blend modes, the clipboard, text, shapes, project files, smart tools, the Claude app connector, crash recovery (including a real crash and reload), recent files, Undo History, Preferences, size limits, and the AI Assistant. The AI part uses a fake Claude and a fake local server, so it costs nothing and needs no API key.
+`npm test` opens Mnemosyne automatically and checks files, layers, undo, zoom, the painting and editing tools, selections, filters, blend modes, the clipboard, text, shapes, project files, smart tools, the Claude app connector, crash recovery (including a real crash and reload), recent files, Undo History, Preferences, size limits, and the AI Assistant. The AI part uses a fake Claude and a fake local server, so it costs nothing and needs no API key. Each test run uses its own temporary settings folder, so your saved API key and settings are left alone.
 
 ## Licence
 

@@ -18,6 +18,8 @@ const pending = new Map(); // call id -> { resolve, timer }
 let nextId = 1;
 
 const infoFile = () => path.join(app.getPath('userData'), 'connector.json');
+// The tool list the bridge answers with while Mnemosyne is closed (see src/mcp-bridge.js).
+const toolsFile = () => path.join(app.getPath('userData'), 'connector-tools.json');
 
 function init(windowGetter, ipcMain) {
   getWindow = windowGetter;
@@ -89,8 +91,17 @@ function start() {
       const { port } = server.address();
       fs.mkdirSync(path.dirname(infoFile()), { recursive: true });
       fs.writeFileSync(infoFile(), JSON.stringify({ port, token, pid: process.pid }), { mode: 0o600 });
+      saveToolList();
       resolve(status());
     });
+  });
+}
+
+// Saves the current tool list for the bridge each time the connector starts,
+// so it stays right after an update adds or renames tools.
+function saveToolList() {
+  callWindow('__list', {}).then((res) => {
+    if (res && Array.isArray(res.tools)) fs.writeFile(toolsFile(), JSON.stringify(res.tools), () => {});
   });
 }
 

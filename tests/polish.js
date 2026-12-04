@@ -175,6 +175,11 @@ const pixel = (M, x, y) => M(([x, y]) => Array.from(window.__mnemosyne.app.doc.a
   fs.rmSync(webp);
   const stillThere = await M(() => window.mnemosyne.files.recent());
   assert(!stillThere.includes(webp), 'deleted files drop out of the recent list');
+  // Opening a recent file that has gone (e.g. from the File menu) shows a message instead of an error.
+  const openedGone = await M((p) => window.mnemosyne.files.openRecent(p).then(() => 'ok', (e) => e.message), webp);
+  await win.waitForTimeout(200);
+  const goneStatus = await win.textContent('#status-left');
+  assert(openedGone === 'ok' && goneStatus.includes("Couldn't open small.webp"), `opening a deleted recent file says so (${openedGone}; ${goneStatus})`);
   const bounds = JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).windowBounds;
   assert(bounds && bounds.width > 0, 'the window size is remembered between starts');
   assert(errors.length === 0, 'no errors in the third run: ' + (errors.join('; ') || 'none'));

@@ -200,7 +200,9 @@ function loadImage(dataUrl, name, path = null) {
       const doc = new ImageDocument({ width: w, height: h, background: 'transparent', name: shrink < 1 ? name.replace(/(\.[^.]+)?$/, ' (smaller)$1') : name });
       doc.layers[0].ctx.imageSmoothingQuality = 'high';
       doc.layers[0].ctx.drawImage(img, 0, 0, w, h);
-      doc.path = shrink < 1 ? null : path;
+      // Only formats Mnemosyne can write keep their path, so Save can't put PNG
+      // data into a .gif or .bmp file; for those, Save asks where to save.
+      doc.path = shrink < 1 || !/\.(png|jpe?g|webp)$/i.test(path || '') ? null : path;
       setDocument(doc);
       if (shrink < 1) status(`${name} is ${img.naturalWidth} x ${img.naturalHeight}, more than Mnemosyne can edit, so it opened at ${w} x ${h}. Your original file is unchanged.`);
       else status(`Opened ${name} (${w} x ${h})`);
@@ -566,7 +568,7 @@ function typingInField() {
 }
 
 function clipboardAction(kind) {
-  if (typingInField()) return document.execCommand(kind);
+  if (typingInField()) return kind === 'paste' ? window.mnemosyne.clipboard.pasteText() : document.execCommand(kind);
   if (document.querySelector('dialog[open]')) return;
   if (kind === 'paste') {
     if (!app.doc) return status('Open or create an image first.');

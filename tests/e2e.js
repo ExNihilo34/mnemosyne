@@ -8,13 +8,16 @@ const os = require('os');
 const { fork } = require('child_process');
 const root = path.resolve(__dirname, '..');
 const S = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-test-'));
+// Its own settings folder, so `npm test` never touches the real Mnemosyne
+// settings (saved API key, AI settings, recent files).
+const userData = path.join(S, 'profile');
 process.env.MOCK_PORT = process.env.MOCK_PORT || '47811';
 process.env.MOCK_LOG = path.join(S, 'mock.log');
 const mock = fork(path.join(__dirname, 'mock-ai-server.js'), { env: process.env, stdio: 'ignore' });
 const assert = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
 (async () => {
   await new Promise((r) => setTimeout(r, 500)); // let the fake server start
-  const app = await electron.launch({ args: ['--no-sandbox', root], executablePath: require('electron'),
+  const app = await electron.launch({ args: ['--no-sandbox', `--user-data-dir=${userData}`, root], executablePath: require('electron'),
     env: { ...process.env, ANTHROPIC_BASE_URL: 'http://127.0.0.1:47811' } });
   const win = await app.firstWindow();
   const errors = [];
@@ -26,7 +29,7 @@ const assert = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) pro
   await win.click('#welcome-new');
   await win.selectOption('#new-preset', '1280x720');
   await win.fill('#new-width', '800'); await win.fill('#new-height', '600');
-  await win.click('#new-form button[value=ok]');
+  await win.click('#new-form button.primary');
   await win.waitForTimeout(300);
   let info = await win.evaluate(() => window.__mnemosyne.app.doc.describe());
   assert(info.width === 800 && info.height === 600 && info.layers.length === 1, 'new 800x600 document with Background layer');
@@ -112,6 +115,14 @@ const assert = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) pro
   await win.evaluate(() => window.__mnemosyne.menu('edit.undo'));
   assert((await win.evaluate(() => window.__mnemosyne.app.doc.layers.length)) === layersBefore, 'undo in text box leaves image alone');
   await win.fill('#ai-input', '');
+  // Edit > Paste from the menu pastes text into the text box
+  await app.evaluate(({ clipboard }) => clipboard.writeText('pasted from the menu'));
+  await win.click('#ai-input');
+  await win.evaluate(() => window.__mnemosyne.menu('edit.paste'));
+  await win.waitForTimeout(200);
+  assert((await win.inputValue('#ai-input')) === 'pasted from the menu', 'Edit > Paste works in a text box');
+  assert((await win.evaluate(() => window.__mnemosyne.app.doc.layers.length)) === layersBefore, 'pasting text leaves the image alone');
+  await win.fill('#ai-input', '');
 
   // ---------- AI: Claude (mock) ----------
   await win.evaluate(() => window.mnemosyne.settings.setApiKey('sk-ant-test-key'));
@@ -178,9 +189,22 @@ const assert = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) pro
 
   await win.evaluate(() => window.mnemosyne.settings.set({ aiProvider: 'claude', localBaseUrl: 'http://localhost:11434/v1', localModel: '' }));
   await win.evaluate(() => window.mnemosyne.settings.setApiKey(''));
+  // Pressing Enter after pasting the key in AI Settings saves it (it used to press Cancel)
+  await win.evaluate(() => window.__mnemosyne.menu('ai.settings'));
+  await win.waitForSelector('#ai-settings-dialog[open]');
+  await win.fill('#set-key', 'sk-ant-enter-key');
+  await win.press('#set-key', 'Enter');
+  let savedByEnter = false;
+  for (let i = 0; i < 20 && !savedByEnter; i++) {
+    await win.waitForTimeout(100);
+    savedByEnter = (await win.evaluate(() => window.mnemosyne.settings.get())).hasApiKey;
+  }
+  assert(savedByEnter, 'Enter in AI Settings saves the key');
+  await win.evaluate(() => window.mnemosyne.settings.setApiKey(''));
   console.log('errors:', errors.length ? errors : 'none');
   await win.evaluate(() => { window.__mnemosyne.app.doc.dirty = false; });
   await app.close();
   mock.kill();
+  fs.rmSync(S, { recursive: true, force: true });
   console.log(process.exitCode ? 'SOME TESTS FAILED' : 'ALL TESTS PASSED');
 })().catch(e => { console.error(e); mock.kill(); process.exit(1); });

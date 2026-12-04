@@ -171,6 +171,12 @@ defineCommand({
 // ---------- image generation ----------
 
 let genCount = 0;
+let currentGenId = null;
+
+// The AI panel's Stop button: cancels the picture being made, if any.
+export function cancelGenerate() {
+  if (currentGenId) return window.mnemosyne.imageGen.cancel(currentGenId);
+}
 
 // Generator sizes must be multiples of 8 and not too large.
 function genSize(w, h, max = 1024) {
@@ -204,7 +210,13 @@ defineCommand({
     const area = { x: a.x ?? 0, y: a.y ?? 0, width: a.width ?? d.width, height: a.height ?? d.height };
     const size = genSize(area.width, area.height);
     const requestId = `gen-${Date.now()}-${++genCount}`;
-    const res = await window.mnemosyne.imageGen.generate(requestId, { prompt: a.prompt, negative_prompt: a.negative_prompt, width: size.width, height: size.height, steps: a.steps, seed: a.seed });
+    currentGenId = requestId;
+    let res;
+    try {
+      res = await window.mnemosyne.imageGen.generate(requestId, { prompt: a.prompt, negative_prompt: a.negative_prompt, width: size.width, height: size.height, steps: a.steps, seed: a.seed });
+    } finally {
+      if (currentGenId === requestId) currentGenId = null;
+    }
     if (!res || !res.ok) throw new CommandError(res ? res.error : 'image generation failed');
     if (app.doc !== d) throw new CommandError('the image was closed while the picture was being made');
     const img = new Image();

@@ -3,12 +3,24 @@
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 ## Unreleased
-- Added an automatic secret scan (gitleaks) on every push and pull request
-- Added SECURITY.md, CHANGELOG.md and VERSION
-- .gitignore now blocks env files, keys and certificates
+- The secret scan now also checks the whole history once a week, and the README describes it correctly: it flags keys after an upload so they can be removed and changed; it does not block uploads.
+- The automatic checks use the current versions of GitHub's actions (the old ones were being retired), and the installer build only gets permission to change the repository in the final step that publishes a release.
+- SECURITY.md now says plainly that pictures of your image are sent to Anthropic when you use Claude (the AI Assistant or the Claude desktop app), and what stays on your computer. It also explains how to ask for a private contact if the "Report a vulnerability" button isn't shown.
+- `.mnem` project files now show the Mnemosyne icon in Windows File Explorer (the installer registered a PNG, which Windows can't use as a file icon).
+- `npm run backup` now leaves out private files that `.gitignore` blocks (such as `.env` files, keys and certificates), so they can't end up in a backup zip that gets uploaded. Backups now also include CHANGELOG.md, SECURITY.md and VERSION. The backup now needs Git installed (on Windows, Git for Windows; GitHub Desktop alone isn't enough).
+- The AI Assistant's Stop button now also stops a picture that Generate Image is still making, and image generation gives up with a clear message after 10 minutes if the Stable Diffusion server stops answering. The Test button in AI Settings also says plainly when the server doesn't answer.
+- The Claude desktop app no longer opens Mnemosyne every time the Claude app starts. After the first use, Mnemosyne opens only when Claude actually uses one of its tools. Mnemosyne saves its list of tools for the Claude app each time the connector starts, so the list stays current after an update.
+- Edit > Paste from the menu now pastes text into text boxes (the API key field, the AI chat box). Before, only Ctrl+V worked there.
+- Opening a recent file that was moved or deleted now shows a short message instead of an error.
+- Save (Ctrl+S) on an opened GIF or BMP picture now asks where to save instead of overwriting the original with PNG data under the old name.
+- Pressing Enter in a dialog (New Image, Image Size and the other settings boxes, AI Settings) now presses OK or Save. Before, it pressed Cancel, so a Claude API key pasted in AI Settings was silently thrown away.
+- `npm test` now uses its own temporary settings folder. Before, running the tests on a PC where Mnemosyne is set up deleted the saved Claude API key and reset the AI settings.
 
 ## 1.0.0 (2026-12-02)
 - First public release, MIT licence
+- Added an automatic secret scan (gitleaks) on every push and pull request
+- Added SECURITY.md, CHANGELOG.md and VERSION
+- .gitignore now blocks env files, keys and certificates
 
 ## 0.1.0 to 0.9.0
 - Foundation, AI canvas, AI editing, selections and filters, text and shapes, Claude app connector and smart tools, Windows installer, polish, stability. See the Roadmap in the README.

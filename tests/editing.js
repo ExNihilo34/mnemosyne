@@ -3,14 +3,19 @@
 // Run with:  npm test   (on Linux servers without a screen: xvfb-run npm test)
 const { _electron: electron } = require('playwright');
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
 const root = path.resolve(__dirname, '..');
+// Each run gets its own settings folder, so `npm test` never touches the real
+// Mnemosyne settings (saved API key, AI settings, recent files).
+const userData = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-profile-')), 'profile');
 const assert = (c, m) => {
   console.log((c ? 'PASS ' : 'FAIL ') + m);
   if (!c) process.exitCode = 1;
 };
 
 (async () => {
-  const app = await electron.launch({ args: ['--no-sandbox', root], executablePath: require('electron') });
+  const app = await electron.launch({ args: ['--no-sandbox', `--user-data-dir=${userData}`, root], executablePath: require('electron') });
   const win = await app.firstWindow();
   const errors = [];
   win.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -107,6 +112,19 @@ const assert = (c, m) => {
   assert(JSON.stringify(await size()) === '[200,150]', 'Image Size resized to 200x150');
   p = await px(50, 25, 0);
   assert(p[0] > 200 && p[1] < 80, `resized image still shows the red stroke (${p})`);
+  // Pressing Enter in a dialog presses OK, not Cancel
+  await undo();
+  await M(() => window.__mnemosyne.menu('image.size'));
+  await win.waitForSelector('#form-dialog[open]');
+  await win.fill('#form-dialog-body input[type=number] >> nth=0', '200');
+  const sameOrder = await M(() => {
+    const [cancel, ok] = document.querySelectorAll('#form-dialog .modal-actions button:not([hidden])');
+    return cancel.value === 'cancel' && ok.value === 'ok' && cancel.getBoundingClientRect().x < ok.getBoundingClientRect().x;
+  });
+  assert(sameOrder, 'Tab reaches the dialog buttons in the order they appear (Cancel, then OK)');
+  await win.press('#form-dialog-body input[type=number] >> nth=0', 'Enter');
+  await win.waitForTimeout(100);
+  assert(JSON.stringify(await size()) === '[200,150]', 'Enter in the Image Size dialog presses OK');
 
   // Canvas size, rotate, flip
   await M(() => window.__mnemosyne.execute('resize_canvas', { width: 300, height: 150, anchor: 'left' }));
@@ -163,6 +181,7 @@ const assert = (c, m) => {
   console.log('errors:', errors.length ? errors : 'none');
   await M(() => (window.__mnemosyne.app.doc.dirty = false));
   await app.close();
+  fs.rmSync(path.dirname(userData), { recursive: true, force: true });
   console.log(process.exitCode ? 'SOME TESTS FAILED' : 'ALL TESTS PASSED');
 })().catch((e) => {
   console.error(e);

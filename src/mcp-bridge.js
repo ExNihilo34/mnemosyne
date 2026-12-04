@@ -10,6 +10,7 @@
 // (with ELECTRON_RUN_AS_NODE=1) and nothing else needs installing.
 'use strict';
 const fs = require('fs');
+const path = require('path');
 const http = require('http');
 const { spawn } = require('child_process');
 const readline = require('readline');
@@ -25,6 +26,14 @@ const infoPath = arg('--info');
 const launchExe = arg('--launch');
 const launchIndex = process.argv.indexOf('--launch');
 const launchArgs = launchIndex >= 0 ? process.argv.slice(launchIndex + 2) : [];
+// The last tool list Mnemosyne gave, so starting the Claude app doesn't have to open Mnemosyne.
+const toolsCache = infoPath ? path.join(path.dirname(infoPath), 'connector-tools.json') : null;
+
+function saveTools(tools) {
+  try {
+    fs.writeFileSync(toolsCache, JSON.stringify(tools));
+  } catch {}
+}
 
 function log(...a) {
   process.stderr.write('[mnemosyne-bridge] ' + a.join(' ') + '\n');
@@ -65,7 +74,8 @@ let launched = false;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Talks to Mnemosyne, starting it if needed (waits up to 30 seconds).
-async function call(tool, args) {
+// With launch = false it only talks to a Mnemosyne that is already running.
+async function call(tool, args, launch = true) {
   let info = readInfo();
   if (info) {
     try {
@@ -74,7 +84,7 @@ async function call(tool, args) {
       if (err.code !== 'ECONNREFUSED') throw err;
     }
   }
-  if (!launchExe) throw new Error('Mnemosyne is not running. Open it, and turn on AI Settings > "Let the Claude app use Mnemosyne".');
+  if (!launchExe || !launch) throw new Error('Mnemosyne is not running. Open it, and turn on AI Settings > "Let the Claude app use Mnemosyne".');
   if (!launched) {
     launched = true;
     const env = { ...process.env };
@@ -120,8 +130,24 @@ async function onMessage(msg) {
     }
     if (method === 'ping') return reply(id, {});
     if (method === 'tools/list') {
-      const res = await call('__list', {});
+      // The Claude app asks for the tool list every time it starts. Answer from
+      // a running Mnemosyne, else from the saved list, and only open Mnemosyne
+      // if there is no saved list yet. A tool call still opens it.
+      let res = null;
+      try {
+        res = await call('__list', {}, false);
+      } catch {}
+      if (res && Array.isArray(res.tools)) {
+        saveTools(res.tools);
+        return reply(id, { tools: res.tools });
+      }
+      try {
+        const saved = JSON.parse(fs.readFileSync(toolsCache, 'utf8'));
+        if (Array.isArray(saved)) return reply(id, { tools: saved });
+      } catch {}
+      res = await call('__list', {});
       if (res.error) throw new Error(res.error);
+      if (Array.isArray(res.tools)) saveTools(res.tools);
       return reply(id, { tools: res.tools });
     }
     if (method === 'tools/call') {

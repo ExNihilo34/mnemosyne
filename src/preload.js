@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('mnemosyne', {
   imageGen: {
     generate: (requestId, params) => ipcRenderer.invoke('imagegen:generate', requestId, params),
     test: (url) => ipcRenderer.invoke('imagegen:test', url),
+    cancel: (requestId) => ipcRenderer.invoke('imagegen:cancel', requestId),
   },
   recovery: {
     save: (json, name) => ipcRenderer.invoke('recovery:save', json, name),
@@ -39,6 +40,7 @@ contextBridge.exposeInMainWorld('mnemosyne', {
   clipboard: {
     writeImage: (dataUrl) => ipcRenderer.invoke('clipboard:write-image', dataUrl),
     readImage: () => ipcRenderer.invoke('clipboard:read-image'),
+    pasteText: () => ipcRenderer.invoke('clipboard:paste-text'),
   },
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),

@@ -49,8 +49,7 @@
         "ext": "mnem",
         "name": "Mnemosyne project",
         "description": "Mnemosyne project",
-        "role": "Editor",
-        "icon": "build/icon.png"
+        "role": "Editor"
       }
     ],
     "win": {

@@ -89,6 +89,8 @@ export async function stop() {
   if (!running) return;
   running.cancelled = true;
   if (running.requestId) await window.mnemosyne.ai.cancel(running.requestId);
+  // A picture being generated is stopped too (smart-tools.js is already loaded by app.js).
+  await (await import('./smart-tools.js')).cancelGenerate();
 }
 
 // Runs one AI request. `onEvent` receives progress for the chat panel:

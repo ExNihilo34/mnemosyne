@@ -7,7 +7,11 @@ const { spawn } = require('child_process');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const root = path.resolve(__dirname, '..');
+// Each run gets its own settings folder, so `npm test` never touches the real
+// Mnemosyne settings (saved API key, AI settings, recent files).
+const userData = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-profile-')), 'profile');
 const assert = (c, m) => {
   console.log((c ? 'PASS ' : 'FAIL ') + m);
   if (!c) process.exitCode = 1;
@@ -32,8 +36,8 @@ function fakeGenerator(png) {
 }
 
 // Talks MCP to the bridge the way the Claude app does.
-function startBridge(infoFile) {
-  const child = spawn(process.execPath, [path.join(root, 'src', 'mcp-bridge.js'), '--info', infoFile], { stdio: ['pipe', 'pipe', 'pipe'] });
+function startBridge(infoFile, extraArgs = []) {
+  const child = spawn(process.execPath, [path.join(root, 'src', 'mcp-bridge.js'), '--info', infoFile, ...extraArgs], { stdio: ['pipe', 'pipe', 'pipe'] });
   let buf = '';
   const waiting = new Map();
   child.stdout.on('data', (d) => {
@@ -62,7 +66,7 @@ function startBridge(infoFile) {
 }
 
 (async () => {
-  const app = await electron.launch({ args: ['--no-sandbox', root], executablePath: require('electron') });
+  const app = await electron.launch({ args: ['--no-sandbox', `--user-data-dir=${userData}`, root], executablePath: require('electron') });
   const win = await app.firstWindow();
   const errors = [];
   win.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -130,6 +134,21 @@ function startBridge(infoFile) {
     msg = String(e);
   }
   assert(/No image generator answered/.test(msg), 'a missing generator gives a clear message');
+  // Stop cancels a picture that is still being made (here: a server that never answers)
+  const hang = http.createServer(() => {});
+  await new Promise((r) => hang.listen(0, '127.0.0.1', r));
+  await M((url) => window.mnemosyne.settings.set({ imageGenUrl: url }), `http://127.0.0.1:${hang.address().port}`);
+  // AI Settings > Test gives up after a few seconds (checked below, while Stop is tested)
+  const testSlow = M((url) => window.mnemosyne.imageGen.test(url), `http://127.0.0.1:${hang.address().port}`);
+  const slow = X('generate_image', { prompt: 'x' }, 'ai').then(() => '', (e) => String(e));
+  await win.waitForTimeout(500);
+  await M(async () => (await import('./renderer/smart-tools.js')).cancelGenerate());
+  msg = await Promise.race([slow, new Promise((r) => setTimeout(() => r('still waiting'), 5000))]);
+  assert(/Stopped/.test(msg), `Stop cancels image generation (${msg})`);
+  const tested = await testSlow;
+  assert(!tested.ok && /didn't answer in time/.test(tested.error) && !/10 minutes/.test(tested.error), `AI Settings > Test explains a server that doesn't answer (${tested.error})`);
+  hang.closeAllConnections();
+  hang.close();
 
   // ---------- new_document ----------
   await M(() => (window.__mnemosyne.app.doc.dirty = true));
@@ -147,6 +166,16 @@ function startBridge(infoFile) {
   // ---------- Claude app connector ----------
   const st = await M(() => window.mnemosyne.connector.setEnabled(true));
   assert(st.running && fs.existsSync(st.infoFile), 'turning the connector on starts it');
+  // It also saves its tool list for the bridge, so the list stays right after an update.
+  const toolsFile = path.join(path.dirname(st.infoFile), 'connector-tools.json');
+  let savedOnStart = null;
+  for (let i = 0; i < 20 && !savedOnStart; i++) {
+    await win.waitForTimeout(100);
+    try {
+      savedOnStart = JSON.parse(fs.readFileSync(toolsFile, 'utf8'));
+    } catch {}
+  }
+  assert(Array.isArray(savedOnStart) && savedOnStart.some((t) => t.name === 'draw_rectangle'), 'turning the connector on saves its tool list for the Claude app');
   const snippet = JSON.parse(await M(() => window.mnemosyne.connector.snippet()));
   const entry = snippet.mcpServers && snippet.mcpServers.mnemosyne;
   assert(entry && entry.env.ELECTRON_RUN_AS_NODE === '1' && entry.args[0].endsWith(path.join('src', 'mcp-bridge.js')) && entry.args.includes('--info'), 'Copy setup gives a working Claude app entry');
@@ -183,6 +212,65 @@ function startBridge(infoFile) {
   assert(off.result.isError && /not running/.test(off.result.content[0].text), 'with the connector off, Claude is told to turn it on');
   bridge.child.kill();
 
+  // The Claude app asks for the tool list every time it starts. When Mnemosyne
+  // isn't reachable, the bridge answers from the saved list instead of opening it.
+  const marker = path.join(path.dirname(st.infoFile), 'launched.txt');
+  const launcher = path.join(path.dirname(st.infoFile), 'pretend-launch.js');
+  fs.writeFileSync(launcher, `require('fs').writeFileSync(${JSON.stringify(marker)}, 'opened');`);
+  const quiet = startBridge(st.infoFile, ['--launch', process.execPath, launcher]);
+  await quiet.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+  const saved = await quiet.request('tools/list', {});
+  await new Promise((r) => setTimeout(r, 500));
+  assert(saved.result && saved.result.tools.length === names.length && !fs.existsSync(marker), 'starting the Claude app does not open Mnemosyne (tools/list uses the saved list)');
+  quiet.child.kill();
+
+  // With no saved list yet (for example right after updating from 1.0.0), the
+  // first tools/list has to open Mnemosyne. That list is saved too, so the next
+  // Claude app start doesn't open it again. A pretend Mnemosyne answers here.
+  const firstDir = path.join(path.dirname(st.infoFile), 'first-run');
+  fs.mkdirSync(firstDir);
+  const firstInfo = path.join(firstDir, 'connector.json');
+  const firstTools = path.join(firstDir, 'connector-tools.json');
+  const launches = path.join(firstDir, 'launches.txt');
+  const pretend = path.join(firstDir, 'pretend-mnemosyne.js');
+  fs.writeFileSync(
+    pretend,
+    `const fs = require('fs');
+const info = ${JSON.stringify(firstInfo)};
+fs.appendFileSync(${JSON.stringify(launches)}, 'opened\\n');
+const server = require('http').createServer((req, res) => {
+  req.resume();
+  req.on('end', () => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ tools: [{ name: 'pretend_tool', inputSchema: { type: 'object' } }] }), () => {
+      fs.rmSync(info, { force: true });
+      setTimeout(() => process.exit(0), 100);
+    });
+  });
+});
+server.listen(0, '127.0.0.1', () => fs.writeFileSync(info, JSON.stringify({ port: server.address().port, token: 'pretend' })));
+setTimeout(() => process.exit(0), 30000);
+`
+  );
+  const opens = () => (fs.existsSync(launches) ? fs.readFileSync(launches, 'utf8').trim().split('\n').length : 0);
+  const claudeStart = async () => {
+    const b = startBridge(firstInfo, ['--launch', process.execPath, pretend]);
+    await b.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+    const l = await b.request('tools/list', {});
+    b.child.kill();
+    return (l.result && l.result.tools.map((t) => t.name).join()) || JSON.stringify(l.error);
+  };
+  const first = await claudeStart();
+  let savedFirst = null;
+  try {
+    savedFirst = JSON.parse(fs.readFileSync(firstTools, 'utf8'));
+  } catch {}
+  assert(first === 'pretend_tool' && opens() === 1 && Array.isArray(savedFirst) && savedFirst[0].name === 'pretend_tool', `with no saved list, the first tools/list opens Mnemosyne once and saves the list (${first}, opened ${opens()})`);
+  for (let i = 0; i < 50 && fs.existsSync(firstInfo); i++) await new Promise((r) => setTimeout(r, 100));
+  const second = await claudeStart();
+  await new Promise((r) => setTimeout(r, 500));
+  assert(second === 'pretend_tool' && opens() === 1, `the next Claude app start uses that saved list and doesn't open Mnemosyne again (opened ${opens()})`);
+
   // AI Settings shows the new sections
   await M(() => window.__mnemosyne.menu('ai.settings'));
   await win.waitForSelector('#ai-settings-dialog[open]');
@@ -194,6 +282,7 @@ function startBridge(infoFile) {
   assert(errors.length === 0, 'no errors in the console');
   await M(() => (window.__mnemosyne.app.doc.dirty = false));
   await app.close();
+  fs.rmSync(path.dirname(userData), { recursive: true, force: true });
   console.log(process.exitCode ? 'SOME TESTS FAILED' : 'ALL TESTS PASSED');
 })().catch((e) => {
   console.error(e);

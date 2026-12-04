@@ -23,9 +23,18 @@ function fileFromArgs(argv) {
   return argv.slice(1).find((a) => /\.(mnem|png|jpe?g|webp|gif|bmp)$/i.test(a) && fs.existsSync(a)) || null;
 }
 
+// Reads a file for the window; a file that was moved or deleted gives a message, not a crash.
+function readForWindow(filePath) {
+  try {
+    return files.readImage(filePath);
+  } catch {
+    return { error: `Couldn't open ${path.basename(filePath)}. It may have been moved or deleted.` };
+  }
+}
+
 function openPathInWindow(filePath) {
   if (!filePath || !mainWindow) return;
-  const res = files.readImage(filePath);
+  const res = readForWindow(filePath);
   if (res && res.path) remember(res.path);
   mainWindow.webContents.send('open-file', res);
 }
@@ -363,7 +372,7 @@ function registerIpc() {
   });
   ipcMain.handle('file:open-path', (_e, filePath) => {
     if (typeof filePath !== 'string' || !filePath || !fs.existsSync(filePath)) return { error: "Couldn't find that file." };
-    const res = files.readImage(filePath);
+    const res = readForWindow(filePath);
     if (res && res.path) remember(res.path);
     return res;
   });
@@ -433,6 +442,9 @@ function registerIpc() {
     await clipboard.write([new ClipboardItem({ 'image/png': blob })]);
     return true;
   });
+  // Edit > Paste while typing in a text box. The page itself isn't allowed to
+  // paste, so the main process does it, the same way Ctrl+V does.
+  ipcMain.handle('clipboard:paste-text', (e) => e.sender.paste());
   ipcMain.handle('clipboard:read-image', async () => {
     for (const item of await clipboard.read()) {
       if (!item.types.includes('image/png')) continue;
@@ -456,6 +468,7 @@ function registerIpc() {
   });
   ipcMain.handle('imagegen:generate', (_e, requestId, params) => imagegen.generate(requestId, settings.getPublic().imageGenUrl, params));
   ipcMain.handle('imagegen:test', (_e, url) => imagegen.test(url));
+  ipcMain.handle('imagegen:cancel', (_e, requestId) => imagegen.cancel(requestId));
 
   ipcMain.handle('settings:get', () => settings.getPublic());
   ipcMain.handle('settings:set', (_e, patch) => settings.setPublic(patch));
