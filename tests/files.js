@@ -32,6 +32,14 @@ const RED_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAEUlEQVR4nGP4z8D
   const d = await M(() => window.__mnemosyne.app.doc && { name: window.__mnemosyne.app.doc.name, w: window.__mnemosyne.app.doc.width, path: window.__mnemosyne.app.doc.path });
   assert(d && d.name === 'start.png' && d.w === 3 && d.path === file, `a file given at start opens (${JSON.stringify(d)})`);
 
+  // A GIF opens, but Save must not write PNG data over it: Save asks where to save instead
+  const gif = path.join(dir, 'photo.gif');
+  const GIF = 'R0lGODlhAQABAIAAAP8AAP///yH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==';
+  fs.writeFileSync(gif, Buffer.from(GIF, 'base64'));
+  await M(([url, p]) => window.__mnemosyne.loadImage(url, 'photo.gif', p), ['data:image/gif;base64,' + GIF, gif]);
+  const g = await M(() => ({ name: window.__mnemosyne.app.doc.name, path: window.__mnemosyne.app.doc.path }));
+  assert(g.name === 'photo.gif' && g.path === null, `an opened GIF is not saved over in place (${JSON.stringify(g)})`);
+
   await M(() => window.__mnemosyne.newDocument({ width: 30, height: 20 }));
   await M((url) => window.__mnemosyne.placeAsLayer(url, 'logo.png'), 'data:image/png;base64,' + RED_PNG);
   const ls = await M(() => window.__mnemosyne.app.doc.layers.map((l) => l.name));

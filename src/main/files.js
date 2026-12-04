@@ -53,6 +53,8 @@ async function chooseSavePath(win, suggestedName) {
 
 // Writes a flattened PNG or JPEG made by the canvas, or a project file.
 function writeImage(filePath, dataUrl) {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext && !['.png', '.jpg', '.jpeg', '.webp', '.mnem'].includes(ext)) return { error: `Mnemosyne can't save ${ext} files. Use File > Save As and choose PNG, JPEG, WebP or a Mnemosyne project.` };
   if (formatFor(filePath) === 'mnem') {
     if (typeof dataUrl !== 'string' || !dataUrl.startsWith('{"format":"mnemosyne-project"')) return { error: 'Project data does not match the file name.' };
     fs.writeFileSync(filePath, dataUrl, 'utf8');
