@@ -5,6 +5,12 @@ const path = require('path');
 
 const OPEN_TYPES = { mnem: 'application/x-mnemosyne', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp' };
 const MAX_OPEN_BYTES = 200 * 1024 * 1024;
+// Project files keep every layer, so they get bigger than pictures. They may be
+// up to 500 MB: that still fits in the longest text the app can read in one go,
+// and saving refuses anything bigger, so every saved project opens again.
+const MAX_PROJECT_BYTES = 500 * 1024 * 1024;
+const PROJECT_TOO_BIG =
+  'Not saved: this project would be over 500 MB, too big for Mnemosyne to open again. Merge or delete some layers, or save it as a PNG or JPEG picture instead.';
 
 async function openImage(win) {
   const { canceled, filePaths } = await dialog.showOpenDialog(win, {
@@ -25,7 +31,8 @@ function readImage(filePath) {
   const mime = OPEN_TYPES[ext];
   if (!mime) return { error: `Mnemosyne can't open .${ext} files yet.` };
   const size = fs.statSync(filePath).size;
-  if (size > MAX_OPEN_BYTES) return { error: 'That file is too large to open (over 200 MB).' };
+  const limit = ext === 'mnem' ? MAX_PROJECT_BYTES : MAX_OPEN_BYTES;
+  if (size > limit) return { error: `That file is too large to open (over ${limit / (1024 * 1024)} MB).` };
   if (ext === 'mnem') return { path: filePath, name: path.basename(filePath), project: fs.readFileSync(filePath, 'utf8') };
   const data = fs.readFileSync(filePath).toString('base64');
   return { path: filePath, name: path.basename(filePath), dataUrl: `data:${mime};base64,${data}` };
@@ -57,6 +64,7 @@ function writeImage(filePath, dataUrl) {
   if (ext && !['.png', '.jpg', '.jpeg', '.webp', '.mnem'].includes(ext)) return { error: `Mnemosyne can't save ${ext} files. Use File > Save As and choose PNG, JPEG, WebP or a Mnemosyne project.` };
   if (formatFor(filePath) === 'mnem') {
     if (typeof dataUrl !== 'string' || !dataUrl.startsWith('{"format":"mnemosyne-project"')) return { error: 'Project data does not match the file name.' };
+    if (Buffer.byteLength(dataUrl, 'utf8') > MAX_PROJECT_BYTES) return { error: PROJECT_TOO_BIG };
     fs.writeFileSync(filePath, dataUrl, 'utf8');
     return { path: filePath, name: path.basename(filePath) };
   }

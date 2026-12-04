@@ -15,6 +15,7 @@ All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details 
 - Save (Ctrl+S) on an opened GIF or BMP picture now asks where to save instead of overwriting the original with PNG data under the old name.
 - Pressing Enter in a dialog (New Image, Image Size and the other settings boxes, AI Settings) now presses OK or Save. Before, it pressed Cancel, so a Claude API key pasted in AI Settings was silently thrown away.
 - `npm test` now uses its own temporary settings folder. Before, running the tests on a PC where Mnemosyne is set up deleted the saved Claude API key and reset the AI settings.
+- Project files (.mnem) can now be up to 500 MB. Before, a layered project over 200 MB (for example a big photo with a few layers) saved without a warning but then refused to open. Saving a project that would be over 500 MB now stops with a clear message instead of writing a file Mnemosyne can't open again.
 - If part of Mnemosyne stops working and you choose "Close Mnemosyne", the copy of your unsaved work is now kept, and the next start offers it back as the message promises. Before, closing this way deleted the copy.
 
 ## 1.0.0 (2026-12-02)

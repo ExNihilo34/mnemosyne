@@ -247,8 +247,15 @@ async function writeDocument(d, askWhere) {
   const changesAtSave = d.changes;
   status('Saving...');
   let data;
-  if (format === 'mnem') data = await toProject(d);
-  else {
+  if (format === 'mnem') {
+    try {
+      data = await toProject(d);
+    } catch (err) {
+      // Far too long to hold as one piece of text, so far over the 500 MB a project can be.
+      if (err instanceof RangeError) return status('Not saved: this project would be over 500 MB, too big for Mnemosyne to open again. Merge or delete some layers, or save it as a PNG or JPEG picture instead.');
+      throw err;
+    }
+  } else {
     const { canvas } = d.composite({ background: format === 'jpeg' ? '#ffffff' : null });
     data = await canvasToDataUrl(canvas, `image/${format}`, 0.92);
   }
