@@ -220,7 +220,36 @@ const userData = path.join(home, 'profile');
     offeredAfterClose = await nextWin.isVisible('#recovery');
   }
   assert(offeredAfterClose, 'the next start offers the unsaved work back');
-  await next.close();
+
+  // ---------- once the restored work is saved, the copy goes ----------
+  // Restore, save, then crash and choose "Close Mnemosyne": the next start
+  // must not offer back work that was already saved.
+  await nextWin.click('#recovery-restore');
+  let restored = false;
+  for (let i = 0; i < 40 && !restored; i++) {
+    await nextWin.waitForTimeout(100);
+    restored = await nextWin.evaluate(() => !!(window.__mnemosyne.app.doc && window.__mnemosyne.app.doc.dirty));
+  }
+  assert(restored, 'the copy is restored as unsaved work');
+  const savedTo = path.join(home, 'restored.mnem');
+  await next.evaluate(({ dialog }, file) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+  }, savedTo);
+  await nextWin.evaluate(() => window.__mnemosyne.menu('file.saveAs'));
+  const copyGone = () => !fs.existsSync(path.join(userData, 'recovery.mnem'));
+  let savedClean = false;
+  for (let i = 0; i < 100 && !(savedClean && copyGone()); i++) {
+    await nextWin.waitForTimeout(100);
+    savedClean = fs.existsSync(savedTo) && (await nextWin.evaluate(() => !window.__mnemosyne.app.doc.dirty));
+  }
+  assert(savedClean, 'the restored work is saved');
+  const nextExited = new Promise((r) => next.process().once('exit', r));
+  await next.evaluate(({ dialog, BrowserWindow }) => {
+    dialog.showMessageBox = async () => ({ response: 1 }); // "Close Mnemosyne"
+    BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer();
+  });
+  await Promise.race([nextExited, new Promise((r) => setTimeout(r, 20000))]);
+  assert(copyGone(), 'after the restored work is saved, a crash and "Close Mnemosyne" leave no old copy to offer back');
   fs.rmSync(home, { recursive: true, force: true });
   console.log(process.exitCode ? 'SOME TESTS FAILED' : 'ALL TESTS PASSED');
 })().catch((e) => {
