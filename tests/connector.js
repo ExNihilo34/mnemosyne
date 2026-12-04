@@ -162,6 +162,16 @@ function startBridge(infoFile, extraArgs = []) {
   // ---------- Claude app connector ----------
   const st = await M(() => window.mnemosyne.connector.setEnabled(true));
   assert(st.running && fs.existsSync(st.infoFile), 'turning the connector on starts it');
+  // It also saves its tool list for the bridge, so the list stays right after an update.
+  const toolsFile = path.join(path.dirname(st.infoFile), 'connector-tools.json');
+  let savedOnStart = null;
+  for (let i = 0; i < 20 && !savedOnStart; i++) {
+    await win.waitForTimeout(100);
+    try {
+      savedOnStart = JSON.parse(fs.readFileSync(toolsFile, 'utf8'));
+    } catch {}
+  }
+  assert(Array.isArray(savedOnStart) && savedOnStart.some((t) => t.name === 'draw_rectangle'), 'turning the connector on saves its tool list for the Claude app');
   const snippet = JSON.parse(await M(() => window.mnemosyne.connector.snippet()));
   const entry = snippet.mcpServers && snippet.mcpServers.mnemosyne;
   assert(entry && entry.env.ELECTRON_RUN_AS_NODE === '1' && entry.args[0].endsWith(path.join('src', 'mcp-bridge.js')) && entry.args.includes('--info'), 'Copy setup gives a working Claude app entry');
@@ -209,6 +219,53 @@ function startBridge(infoFile, extraArgs = []) {
   await new Promise((r) => setTimeout(r, 500));
   assert(saved.result && saved.result.tools.length === names.length && !fs.existsSync(marker), 'starting the Claude app does not open Mnemosyne (tools/list uses the saved list)');
   quiet.child.kill();
+
+  // With no saved list yet (for example right after updating from 1.0.0), the
+  // first tools/list has to open Mnemosyne. That list is saved too, so the next
+  // Claude app start doesn't open it again. A pretend Mnemosyne answers here.
+  const firstDir = path.join(path.dirname(st.infoFile), 'first-run');
+  fs.mkdirSync(firstDir);
+  const firstInfo = path.join(firstDir, 'connector.json');
+  const firstTools = path.join(firstDir, 'connector-tools.json');
+  const launches = path.join(firstDir, 'launches.txt');
+  const pretend = path.join(firstDir, 'pretend-mnemosyne.js');
+  fs.writeFileSync(
+    pretend,
+    `const fs = require('fs');
+const info = ${JSON.stringify(firstInfo)};
+fs.appendFileSync(${JSON.stringify(launches)}, 'opened\\n');
+const server = require('http').createServer((req, res) => {
+  req.resume();
+  req.on('end', () => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ tools: [{ name: 'pretend_tool', inputSchema: { type: 'object' } }] }), () => {
+      fs.rmSync(info, { force: true });
+      setTimeout(() => process.exit(0), 100);
+    });
+  });
+});
+server.listen(0, '127.0.0.1', () => fs.writeFileSync(info, JSON.stringify({ port: server.address().port, token: 'pretend' })));
+setTimeout(() => process.exit(0), 30000);
+`
+  );
+  const opens = () => (fs.existsSync(launches) ? fs.readFileSync(launches, 'utf8').trim().split('\n').length : 0);
+  const claudeStart = async () => {
+    const b = startBridge(firstInfo, ['--launch', process.execPath, pretend]);
+    await b.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+    const l = await b.request('tools/list', {});
+    b.child.kill();
+    return (l.result && l.result.tools.map((t) => t.name).join()) || JSON.stringify(l.error);
+  };
+  const first = await claudeStart();
+  let savedFirst = null;
+  try {
+    savedFirst = JSON.parse(fs.readFileSync(firstTools, 'utf8'));
+  } catch {}
+  assert(first === 'pretend_tool' && opens() === 1 && Array.isArray(savedFirst) && savedFirst[0].name === 'pretend_tool', `with no saved list, the first tools/list opens Mnemosyne once and saves the list (${first}, opened ${opens()})`);
+  for (let i = 0; i < 50 && fs.existsSync(firstInfo); i++) await new Promise((r) => setTimeout(r, 100));
+  const second = await claudeStart();
+  await new Promise((r) => setTimeout(r, 500));
+  assert(second === 'pretend_tool' && opens() === 1, `the next Claude app start uses that saved list and doesn't open Mnemosyne again (opened ${opens()})`);
 
   // AI Settings shows the new sections
   await M(() => window.__mnemosyne.menu('ai.settings'));

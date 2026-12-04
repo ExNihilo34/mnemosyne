@@ -29,6 +29,12 @@ const launchArgs = launchIndex >= 0 ? process.argv.slice(launchIndex + 2) : [];
 // The last tool list Mnemosyne gave, so starting the Claude app doesn't have to open Mnemosyne.
 const toolsCache = infoPath ? path.join(path.dirname(infoPath), 'connector-tools.json') : null;
 
+function saveTools(tools) {
+  try {
+    fs.writeFileSync(toolsCache, JSON.stringify(tools));
+  } catch {}
+}
+
 function log(...a) {
   process.stderr.write('[mnemosyne-bridge] ' + a.join(' ') + '\n');
 }
@@ -132,9 +138,7 @@ async function onMessage(msg) {
         res = await call('__list', {}, false);
       } catch {}
       if (res && Array.isArray(res.tools)) {
-        try {
-          fs.writeFileSync(toolsCache, JSON.stringify(res.tools));
-        } catch {}
+        saveTools(res.tools);
         return reply(id, { tools: res.tools });
       }
       try {
@@ -143,6 +147,7 @@ async function onMessage(msg) {
       } catch {}
       res = await call('__list', {});
       if (res.error) throw new Error(res.error);
+      if (Array.isArray(res.tools)) saveTools(res.tools);
       return reply(id, { tools: res.tools });
     }
     if (method === 'tools/call') {

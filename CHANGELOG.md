@@ -9,7 +9,7 @@ All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details 
 - `.mnem` project files now show the Mnemosyne icon in Windows File Explorer (the installer registered a PNG, which Windows can't use as a file icon).
 - `npm run backup` now leaves out private files that `.gitignore` blocks (such as `.env` files, keys and certificates), so they can't end up in a backup zip that gets uploaded. Backups now also include CHANGELOG.md, SECURITY.md and VERSION.
 - The AI Assistant's Stop button now also stops a picture that Generate Image is still making, and image generation gives up with a clear message after 10 minutes if the Stable Diffusion server stops answering.
-- The Claude desktop app no longer opens Mnemosyne every time the Claude app starts. After the first use, Mnemosyne opens only when Claude actually uses one of its tools.
+- The Claude desktop app no longer opens Mnemosyne every time the Claude app starts. After the first use, Mnemosyne opens only when Claude actually uses one of its tools. Mnemosyne saves its list of tools for the Claude app each time the connector starts, so the list stays current after an update.
 - Edit > Paste from the menu now pastes text into text boxes (the API key field, the AI chat box). Before, only Ctrl+V worked there.
 - Opening a recent file that was moved or deleted now shows a short message instead of an error.
 - Save (Ctrl+S) on an opened GIF or BMP picture now asks where to save instead of overwriting the original with PNG data under the old name.
