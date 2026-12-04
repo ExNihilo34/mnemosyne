@@ -3,12 +3,12 @@
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 ## Unreleased
-- Added an automatic secret scan (gitleaks) on every push and pull request
-- Added SECURITY.md, CHANGELOG.md and VERSION
-- .gitignore now blocks env files, keys and certificates
 
 ## 1.0.0 (2026-12-02)
 - First public release, MIT licence
+- Added an automatic secret scan (gitleaks) on every push and pull request
+- Added SECURITY.md, CHANGELOG.md and VERSION
+- .gitignore now blocks env files, keys and certificates
 
 ## 0.1.0 to 0.9.0
 - Foundation, AI canvas, AI editing, selections and filters, text and shapes, Claude app connector and smart tools, Windows installer, polish, stability. See the Roadmap in the README.
