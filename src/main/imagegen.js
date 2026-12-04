@@ -12,7 +12,7 @@ function baseUrl(url) {
 
 function friendly(err, url) {
   if (err.name === 'AbortError') return 'Stopped.';
-  if (err.name === 'TimeoutError') return 'The image generator took too long (over 10 minutes).';
+  if (err.name === 'TimeoutError') return `The image generator at ${url} didn't answer in time. Check that it has finished starting and was started with the --api option.`;
   const code = err.cause && err.cause.code;
   if (code === 'ECONNREFUSED' || code === 'ENOTFOUND' || /fetch failed/.test(err.message))
     return `No image generator answered at ${url}. Start Forge or AUTOMATIC1111 with the --api option, or fix the address in AI Settings.`;
@@ -63,6 +63,7 @@ async function generate(requestId, url, p) {
     const b64 = String(image).replace(/^data:image\/\w+;base64,/, '');
     return { ok: true, dataUrl: `data:image/png;base64,${b64}` };
   } catch (err) {
+    if (err.name === 'TimeoutError') return { ok: false, error: 'The image generator took too long (over 10 minutes).' };
     return { ok: false, error: friendly(err, base || url) };
   } finally {
     controllers.delete(requestId);

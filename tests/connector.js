@@ -138,11 +138,15 @@ function startBridge(infoFile, extraArgs = []) {
   const hang = http.createServer(() => {});
   await new Promise((r) => hang.listen(0, '127.0.0.1', r));
   await M((url) => window.mnemosyne.settings.set({ imageGenUrl: url }), `http://127.0.0.1:${hang.address().port}`);
+  // AI Settings > Test gives up after a few seconds (checked below, while Stop is tested)
+  const testSlow = M((url) => window.mnemosyne.imageGen.test(url), `http://127.0.0.1:${hang.address().port}`);
   const slow = X('generate_image', { prompt: 'x' }, 'ai').then(() => '', (e) => String(e));
   await win.waitForTimeout(500);
   await M(async () => (await import('./renderer/smart-tools.js')).cancelGenerate());
   msg = await Promise.race([slow, new Promise((r) => setTimeout(() => r('still waiting'), 5000))]);
   assert(/Stopped/.test(msg), `Stop cancels image generation (${msg})`);
+  const tested = await testSlow;
+  assert(!tested.ok && /didn't answer in time/.test(tested.error) && !/10 minutes/.test(tested.error), `AI Settings > Test explains a server that doesn't answer (${tested.error})`);
   hang.closeAllConnections();
   hang.close();
 
