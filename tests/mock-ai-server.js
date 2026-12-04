@@ -12,6 +12,11 @@ const server = http.createServer((req, res) => {
     log.push({ url: req.url, headers: req.headers, body: b });
     fs.writeFileSync(process.env.MOCK_LOG, JSON.stringify(log, null, 1));
     if (req.url.startsWith('/v1/messages')) {
+      // What the real API answers when a request is over its size limit.
+      if (JSON.stringify(b.messages.at(-1)).includes('pretend this chat is too big')) {
+        res.writeHead(413, {'content-type':'application/json'});
+        return res.end(JSON.stringify({ type: 'error', error: { type: 'request_too_large', message: 'Request exceeds the maximum allowed number of bytes.' } }));
+      }
       claudeCalls++;
       const base = { id: 'msg_'+claudeCalls, type: 'message', role: 'assistant', model: b.model, usage: { input_tokens: 10, output_tokens: 10 } };
       if (claudeCalls === 1) return json(res, { ...base, stop_reason: 'tool_use', content: [

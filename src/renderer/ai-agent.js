@@ -16,6 +16,7 @@ You change the image only through the tools provided. Each tool is a real Mnemos
 
 How the image works:
 - Coordinates are in image pixels. (0, 0) is the top-left corner; x grows to the right and y grows downward.
+- The pictures of the image you are sent show see-through (transparent) areas as white.
 - The image is a stack of layers. Drawing tools paint on the active layer unless you pass layer_id.
 - When you start drawing, Mnemosyne gives you a fresh layer named after the request, so your drawing stays separate from the person's work. Use add_layer when separate parts deserve their own layers (for example "Sky", "Mountains", "Sun").
 - Editing tools (adjust_*, filter_*, invert_colors, desaturate, erase_stroke, move_layer) change an existing layer: pick the right one with select_layer or layer_id. For "make the photo warmer/brighter" that's usually the layer holding the photo.
@@ -56,10 +57,15 @@ function localTools() {
   return aiCommands().map((c) => ({ type: 'function', function: { name: c.name, description: c.description, parameters: stripFormat(c.params) } }));
 }
 
-export function snapshot() {
-  const { canvas, scale } = app.doc.composite({ maxSize: IMAGE_MAX_SIDE });
-  const dataUrl = canvas.toDataURL('image/png');
-  return { base64: dataUrl.slice(dataUrl.indexOf(',') + 1), width: canvas.width, height: canvas.height, scale };
+// A picture of the image. The AI Assistant's chat sends a JPEG: it is about
+// 7 times smaller than a PNG, and every picture in a chat is sent again with
+// each request, so PNGs of photos made a chat too big to send after a few
+// requests. JPEG has no see-through parts, so those are shown on white.
+export function snapshot(type = 'image/png') {
+  const jpeg = type === 'image/jpeg';
+  const { canvas, scale } = app.doc.composite({ maxSize: IMAGE_MAX_SIDE, background: jpeg ? '#ffffff' : null });
+  const dataUrl = jpeg ? canvas.toDataURL('image/jpeg', 0.85) : canvas.toDataURL('image/png');
+  return { base64: dataUrl.slice(dataUrl.indexOf(',') + 1), mediaType: jpeg ? 'image/jpeg' : 'image/png', width: canvas.width, height: canvas.height, scale };
 }
 
 export function imageNote(shot) {
@@ -154,7 +160,7 @@ async function runTool(name, input, turn, onEvent) {
     turn.beforeCommand(cmd, input || {});
     const result = await execute(name, input || {}, { source: 'ai' });
     onEvent({ type: 'tool', name, label: cmd.label, ok: true });
-    if (name === 'view_canvas') return { image: snapshot(), text: 'Here is the image as it looks now.' };
+    if (name === 'view_canvas') return { image: snapshot('image/jpeg'), text: 'Here is the image as it looks now.' };
     return { text: JSON.stringify(result ?? { ok: true }) };
   } catch (err) {
     onEvent({ type: 'tool', name, label: cmd ? cmd.label : name, ok: false, message: err.message });
@@ -172,8 +178,8 @@ async function runClaude(prompt, settings, onEvent, turn) {
   const messages = conversations.claude;
   const userContent = [];
   if (settings.sendCanvasImage) {
-    const shot = snapshot();
-    userContent.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: shot.base64 } });
+    const shot = snapshot('image/jpeg');
+    userContent.push({ type: 'image', source: { type: 'base64', media_type: shot.mediaType, data: shot.base64 } });
     userContent.push({ type: 'text', text: `Current image. ${imageNote(shot)}` });
   }
   userContent.push({ type: 'text', text: `Document: ${docSummary()}` });
@@ -229,7 +235,7 @@ async function runClaude(prompt, settings, onEvent, turn) {
       const r = await runTool(use.name, use.input, turn, onEvent);
       const content = r.image
         ? [
-            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: r.image.base64 } },
+            { type: 'image', source: { type: 'base64', media_type: r.image.mediaType, data: r.image.base64 } },
             { type: 'text', text: `${r.text} ${imageNote(r.image)}` },
           ]
         : r.text;

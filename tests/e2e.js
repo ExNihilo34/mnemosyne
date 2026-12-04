@@ -145,11 +145,16 @@ const assert = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) pro
   assert((first.headers['anthropic-beta'] || '').includes('server-side-fallback-2026-07-01'), 'fallback beta header sent');
   assert((first.headers['authorization'] === 'Bearer sk-ant-test-key' || first.headers['x-api-key'] === 'sk-ant-test-key'), 'API key sent from main process');
   assert(first.body.messages[0].content[0].type === 'image', 'canvas image attached to request');
+  // Pictures go as JPEG (far smaller than PNG), so long chats stay small enough to send
+  const isJpeg = (img) => img.source.media_type === 'image/jpeg' && Buffer.from(img.source.data, 'base64').subarray(0, 2).toString('hex') === 'ffd8';
+  assert(isJpeg(first.body.messages[0].content[0]), 'canvas image is sent as a JPEG');
+  assert(first.body.cache_control && first.body.cache_control.type === 'ephemeral', 'request asks Claude to cache the chat');
   assert(first.body.tools.length >= 14 && !JSON.stringify(first.body.tools).includes('"format"'), `tools sent (${first.body.tools.length}), no custom "format" keys`);
   const second = mlog[1].body.messages;
   const results = second.at(-1).content;
   assert(second.at(-2).content[0].type === 'thinking', 'assistant content (incl. thinking) echoed back unchanged');
   assert(results.length === 3 && results[2].content[0].type === 'image', 'tool results returned, view_canvas returns image');
+  assert(isJpeg(results[2].content[0]), 'view_canvas image is sent as a JPEG');
   assert(mlog[2].body.messages.at(-1).content[0].is_error === true, 'failed tool marked is_error');
   // One undo removes the whole AI request
   await win.evaluate(() => window.__mnemosyne.menu('edit.undo')); await win.waitForTimeout(150);
@@ -157,6 +162,12 @@ const assert = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) pro
   assert(info.layers.length === 1, 'single Ctrl+Z undoes the whole AI request');
   await win.evaluate(() => window.__mnemosyne.menu('edit.redo')); await win.waitForTimeout(150);
   assert((await win.evaluate(() => window.__mnemosyne.app.doc.layers.length)) === 2, 'redo restores AI drawing');
+  // A chat too big for Claude to accept (HTTP 413) says how to carry on
+  await win.fill('#ai-input', 'pretend this chat is too big');
+  await win.keyboard.press('Enter');
+  await win.waitForSelector('#ai-send:not([hidden])', { timeout: 20000 });
+  const tooBig = (await win.locator('#ai-log .msg').allTextContents()).at(-1);
+  assert(tooBig.includes('grown too big') && tooBig.includes('New AI Chat'), 'a chat too big to send says to start a new chat: ' + tooBig);
 
   // ---------- AI: Local (mock) ----------
   await win.evaluate(() => window.mnemosyne.settings.set({ aiProvider: 'local', localBaseUrl: 'http://127.0.0.1:47811/v1', localModel: '' }));
