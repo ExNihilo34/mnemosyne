@@ -49,7 +49,10 @@ const listFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-back
 fs.writeFileSync(listFile, files.join('\n') + '\n');
 try {
   if (process.platform === 'win32') {
-    execFileSync('tar.exe', ['-a', '-c', '-f', zipPath, '-T', listFile], { cwd: root, stdio: 'inherit' });
+    // Windows' own tar, by its full path: a terminal that came with Git puts a
+    // different tar first, and that one can't make zip files.
+    const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+    execFileSync(tar, ['-a', '-c', '-f', zipPath, '-T', listFile], { cwd: root, stdio: 'inherit' });
   } else {
     execFileSync('zip', ['-q', zipPath, '-@'], { cwd: root, input: fs.readFileSync(listFile), stdio: ['pipe', 'inherit', 'inherit'] });
   }

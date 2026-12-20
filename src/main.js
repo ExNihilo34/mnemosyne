@@ -247,6 +247,8 @@ function buildMenu() {
         {
           label: 'Adjustments',
           submenu: [
+            item('Levels...', 'adjust.levels', 'CmdOrCtrl+L'),
+            item('Curves...', 'adjust.curves', 'CmdOrCtrl+M'),
             item('Brightness/Contrast...', 'adjust.brightnessContrast'),
             item('Hue/Saturation...', 'adjust.hueSaturation', 'CmdOrCtrl+U'),
             { type: 'separator' },

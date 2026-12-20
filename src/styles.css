@@ -299,3 +299,9 @@ select:focus, input:focus, textarea:focus { outline: 1px solid var(--bg-active);
 .history-list li button:hover { background: var(--bg-hover); }
 .history-list li.current button { background: var(--bg-active); color: #fff; }
 .history-list li.undone button { opacity: 0.45; }
+
+/* ---------- Levels and Curves graphs ---------- */
+.custom-field { align-items: center; }
+.tone-graph { width: 256px; height: 72px; background: var(--bg-input); border: 1px solid var(--border); border-radius: 3px; }
+.tone-graph.curve-editor { height: 256px; cursor: crosshair; touch-action: none; }
+.custom-field .help { max-width: 256px; font-size: 11px; }

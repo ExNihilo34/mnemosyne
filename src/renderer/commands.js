@@ -4,7 +4,7 @@
 // commands, so anything the app can do, the AI can do too.
 import { app, Layer, markChanged, BLEND_MODES } from './document.js';
 import { record } from './history.js';
-import { clipToSelection } from './selection.js';
+import { clipToSelection, currentSelection } from './selection.js';
 
 const registry = new Map();
 
@@ -136,21 +136,57 @@ function crop(img, box) {
   return out;
 }
 
+// The part of a layer an edit can touch, as whole pixels inside the layer.
+export function paintArea(layer, clip = true, bounds = null) {
+  const W = layer.canvas.width;
+  const H = layer.canvas.height;
+  let x1 = 0,
+    y1 = 0,
+    x2 = W,
+    y2 = H;
+  const shrink = (b) => {
+    x1 = Math.max(x1, Math.floor(b.x));
+    y1 = Math.max(y1, Math.floor(b.y));
+    x2 = Math.min(x2, Math.ceil(b.x + b.w));
+    y2 = Math.min(y2, Math.ceil(b.y + b.h));
+  };
+  if (bounds) shrink(bounds);
+  const sel = clip ? currentSelection() : null;
+  if (sel && sel.mask.width === W && sel.mask.height === H) shrink({ x: sel.bounds.x, y: sel.bounds.y, w: sel.bounds.width, h: sel.bounds.height });
+  // Nothing inside the layer: keep one pixel so the rest of the code has something to hold.
+  if (x2 <= x1 || y2 <= y1) return { x: 0, y: 0, w: 1, h: 1 };
+  return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+}
+
 // Draws on a layer and records an undo step with the before/after pixels
 // (only the part that changed, to save memory).
 // If part of the image is selected, only the selected area changes
 // (pass { clip: false } for commands that handle the selection themselves).
-export function paint(layer, label, drawFn, { clip = true } = {}) {
-  const before = layer.snapshot();
+//
+// Remembering the whole layer before and after every edit is slow on big
+// photos (a 24-megapixel layer is 96 MB each time), so only the part that can
+// change is looked at: the selected area when there is a selection, and the
+// `bounds` rectangle ({ x, y, w, h }) when the command knows where it draws
+// (a brush stroke, for example).
+export function paint(layer, label, drawFn, { clip = true, bounds = null } = {}) {
+  const area = paintArea(layer, clip, bounds);
   const ctx = layer.ctx;
+  const before = ctx.getImageData(area.x, area.y, area.w, area.h);
   ctx.save();
   try {
-    drawFn(ctx);
+    if (area.w < layer.canvas.width || area.h < layer.canvas.height) {
+      // Keeps the drawing inside the area. (putImageData ignores this, so
+      // commands that use it get `area` and must stay inside it themselves.)
+      ctx.beginPath();
+      ctx.rect(area.x, area.y, area.w, area.h);
+      ctx.clip();
+    }
+    drawFn(ctx, area);
   } finally {
     ctx.restore();
   }
-  if (clip) clipToSelection(layer, before);
-  const after = layer.snapshot();
+  if (clip) clipToSelection(layer, before, area);
+  const after = ctx.getImageData(area.x, area.y, area.w, area.h);
   // Painting on a text layer turns its words into ordinary pixels.
   const text = layer.text || null;
   layer.text = null;
@@ -158,6 +194,11 @@ export function paint(layer, label, drawFn, { clip = true } = {}) {
   if (!box && !text) return markChanged();
   const b = box ? crop(before, box) : null;
   const a = box ? crop(after, box) : null;
+  if (box) {
+    // From here on the box is measured from the layer's corner, not the area's.
+    box.x += area.x;
+    box.y += area.y;
+  }
   record({
     label,
     bytes: box ? box.w * box.h * 8 : 0,
@@ -173,6 +214,22 @@ export function paint(layer, label, drawFn, { clip = true } = {}) {
     },
   });
   markChanged({ layers: Boolean(text) });
+}
+
+// For edits that work on raw pixels (adjustments and filters). Reads only the
+// area that can change, hands it to fn as an ImageData to change in place, and
+// writes it back. `pad` is how many extra pixels around the area fn needs to
+// see (a blur looks at its neighbours); Infinity means the whole layer.
+export function editPixels(layer, label, fn, { pad = 0 } = {}) {
+  paint(layer, label, (ctx, area) => {
+    const x = Math.max(0, area.x - pad);
+    const y = Math.max(0, area.y - pad);
+    const w = Math.min(layer.canvas.width, area.x + area.w + pad) - x;
+    const h = Math.min(layer.canvas.height, area.y + area.h + pad) - y;
+    const img = ctx.getImageData(x, y, w, h);
+    fn(img);
+    ctx.putImageData(img, x, y, area.x - x, area.y - y, area.w, area.h);
+  });
 }
 
 function applyStyle(ctx, a) {

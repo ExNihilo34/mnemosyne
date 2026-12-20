@@ -24,6 +24,8 @@ import './selection-tools.js';
 import { closeEditor, isEditingText } from './text-shapes.js';
 import * as filters from './filters.js';
 import { blendWithSelection, currentSelection } from './selection.js';
+import { levels, curves, histogram, levelsLut, curveLut } from './tone.js';
+import { levelsGraph, curveEditor } from './curve-editor.js';
 
 const VERSION = new URLSearchParams(window.location.search).get('version') || '?';
 const $ = (id) => document.getElementById(id);
@@ -441,16 +443,16 @@ function needLayer() {
   return app.doc.activeLayer;
 }
 
-async function adjustmentDialog(heading, fields, applyFn, command) {
+async function adjustmentDialog(heading, fields, applyFn, command, tidy = (v) => v) {
   const layer = needLayer();
   if (!layer) return;
   if (!layer.visible) return status('The active layer is hidden. Show it (click its eye) first.');
   const update = previewAdjustment(layer, applyFn);
-  update(Object.fromEntries(fields.map((f) => [f.id, f.value])));
+  update(Object.fromEntries(fields.filter((f) => f.type !== 'custom').map((f) => [f.id, f.value])));
   const values = await showForm({ heading, fields, onInput: (v) => update(v) });
   app.preview = null;
   emit('render');
-  if (values) run(command, { ...values, layer_id: layer.id });
+  if (values) run(command, { ...tidy(values), layer_id: layer.id });
 }
 
 const brightnessContrastDialog = () =>
@@ -475,6 +477,57 @@ const hueSaturationDialog = () =>
     (data, v) => hueSaturation(data, v.hue || 0, v.saturation || 0, v.lightness || 0),
     'adjust_hue_saturation'
   );
+
+// Levels and Curves show a graph of the layer's brightness (how much of the
+// picture is dark, medium and bright) to steer by.
+const CHANNEL_FIELD = {
+  id: 'channel',
+  label: 'Colors',
+  type: 'select',
+  value: 'rgb',
+  options: [
+    ['rgb', 'All (RGB)'],
+    ['red', 'Red only'],
+    ['green', 'Green only'],
+    ['blue', 'Blue only'],
+  ],
+};
+
+function layerHistogram() {
+  const layer = app.doc && app.doc.activeLayer;
+  return layer ? histogram(layer.ctx.getImageData(0, 0, layer.canvas.width, layer.canvas.height).data) : null;
+}
+
+function levelsDialog() {
+  if (!needLayer()) return;
+  const hist = layerHistogram();
+  // The black point always stays below the white point.
+  const tidy = (v) => ({ ...v, white: Math.max(v.white ?? 255, (v.black ?? 0) + 1) });
+  return adjustmentDialog(
+    'Levels',
+    [
+      { id: 'graph', type: 'custom', build: (box) => levelsGraph(box, hist) },
+      { id: 'black', label: 'Black point (darker shadows)', type: 'range', min: 0, max: 254, value: 0 },
+      { id: 'gamma', label: 'Midtones (above 1 = brighter)', type: 'range', min: 0.1, max: 3, step: 0.01, value: 1 },
+      { id: 'white', label: 'White point (brighter highlights)', type: 'range', min: 1, max: 255, value: 255 },
+      CHANNEL_FIELD,
+    ],
+    (data, v) => levels(data, tidy(v)),
+    'adjust_levels',
+    tidy
+  );
+}
+
+function curvesDialog() {
+  if (!needLayer()) return;
+  const hist = layerHistogram();
+  return adjustmentDialog(
+    'Curves',
+    [{ id: 'points', type: 'custom', build: (box, changed) => curveEditor(box, changed, hist) }, CHANNEL_FIELD],
+    (data, v) => curves(data, v.points || [], v.channel),
+    'adjust_curves'
+  );
+}
 
 // Filters and extra adjustments. Big images preview slowly with heavy
 // filters, so the preview only runs on images up to about 4 megapixels.
@@ -722,6 +775,8 @@ const MENU = {
   ...FILTERS,
   'adjust.brightnessContrast': brightnessContrastDialog,
   'adjust.hueSaturation': hueSaturationDialog,
+  'adjust.levels': levelsDialog,
+  'adjust.curves': curvesDialog,
   'adjust.invert': () => run('invert_colors', {}),
   'adjust.desaturate': () => run('desaturate', {}),
   'image.size': imageSizeDialog,
@@ -837,6 +892,6 @@ function init() {
 }
 
 // For automated tests and future plugins: a small window into the app.
-window.__mnemosyne = { app, execute, history, menu, newDocument, loadImage, loadProject, placeAsLayer, toProject, markChanged, colors, selectTool, view, filters };
+window.__mnemosyne = { app, execute, history, menu, newDocument, loadImage, loadProject, placeAsLayer, toProject, markChanged, colors, selectTool, view, filters, tone: { levelsLut, curveLut } };
 
 init();

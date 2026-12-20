@@ -1,14 +1,14 @@
 {
   "name": "mnemosyne",
   "productName": "Mnemosyne",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A free, AI-first desktop image editor",
   "main": "src/main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
     "backup": "node scripts/backup.js",
-    "test": "node tests/e2e.js && node tests/editing.js && node tests/selections.js && node tests/text-shapes.js && node tests/connector.js && node tests/files.js && node tests/polish.js && node tests/stability.js",
+    "test": "node tests/e2e.js && node tests/editing.js && node tests/selections.js && node tests/text-shapes.js && node tests/connector.js && node tests/files.js && node tests/polish.js && node tests/stability.js && node tests/tone.js",
     "dist": "electron-builder --win --x64 --publish never",
     "pack": "electron-builder --dir --publish never"
   },

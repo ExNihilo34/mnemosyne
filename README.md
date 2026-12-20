@@ -2,7 +2,7 @@
 
 A free, AI-first desktop image editor for Windows. Do anything by hand, or just ask.
 
-**Current version: 1.0.0, the first release.** What's in it, in plain words: [RELEASE_NOTES.md](RELEASE_NOTES.md).
+**Current version: 1.1.0.** What's new and what's in it, in plain words: [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 - Create new images, open PNG/JPG/WebP/GIF/BMP files, and save as PNG, JPG or WebP
 - Zoom (Ctrl + mouse wheel, Ctrl +/-, Zoom tool) and move around (Hand tool, or hold Space and drag)
@@ -10,7 +10,7 @@ A free, AI-first desktop image editor for Windows. Do anything by hand, or just 
 - Undo and redo for everything (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y), and **Undo History** (Ctrl+Alt+Z) to jump back several steps at once. Small edits on big images use little memory, so you get many more undo steps.
 - Brush (soft or hard, with size, hardness and opacity), Eraser, Eyedropper and Move tools. Press `[` and `]` to change the brush size.
 - Crop tool, Image Size, Canvas Size, rotate and flip (Image menu)
-- Adjustments with live preview: Brightness/Contrast, Hue/Saturation (Ctrl+U), Invert (Ctrl+I), Desaturate (Ctrl+Shift+U)
+- Adjustments with live preview: **Levels** (Ctrl+L) and **Curves** (Ctrl+M) with a brightness graph, Brightness/Contrast, Hue/Saturation (Ctrl+U), Invert (Ctrl+I), Desaturate (Ctrl+Shift+U)
 - Selections: Marquee (rectangle or ellipse), Lasso and Magic Wand tools, Select All / Deselect / Inverse, Feather, Crop to Selection. Hold Shift to add, Alt to subtract. Painting, filters and adjustments stay inside the selection.
 - Filters: Gaussian Blur, Motion Blur, Unsharp Mask, Add Noise, Mosaic, Find Edges, Emboss, plus Posterize and Threshold
 - Layers: blend modes (Multiply, Screen, Overlay and 12 more), opacity, Duplicate, Layer via Copy (Ctrl+J), Merge Down (Ctrl+E), Flatten, Bring Forward / Send Backward
@@ -24,6 +24,7 @@ A free, AI-first desktop image editor for Windows. Do anything by hand, or just 
 - **Crash recovery**: unsaved work is copied every minute, and if Mnemosyne closes unexpectedly it offers to bring it back next time
 - Open Recent (File menu and the welcome screen), the window remembers its size and place, and the Help menu has a Getting Started guide (F1) and all keyboard shortcuts (Ctrl+F1)
 - **Preferences** (Edit > Preferences, Ctrl+,): how many undo steps to keep, how much memory Undo may use, and how often to keep a recovery copy
+- Quick on big photos: a brush stroke, or an edit inside a selection, only works through the part of the picture it changes, so it stays fast even on a 24-megapixel photo
 - Built to stay steady: images up to 100 megapixels (bigger photos open at a size Mnemosyne can handle, and your original file is left alone), saving big files doesn't freeze the window, and if the window ever crashes or hangs, Mnemosyne offers to reload it and bring your work back
 - **AI Assistant**: ask Claude or a free local AI model to draw for you. Everything the AI draws goes on its own layer, and one Ctrl+Z undoes a whole AI request. The AI can use every tool above too, e.g. *"make it brighter"*, *"blur only the background"* or *"paint soft clouds"*. Select an area first and the AI will work there.
 
@@ -45,6 +46,7 @@ Open the **Actions** tab, choose **Build Windows installer**, and click **Run wo
 3. Open a terminal in that folder (type `cmd` in File Explorer's address bar and press Enter).
 4. Run `npm install` once, then `npm start` to open Mnemosyne.
 5. `npm run dist` builds the Windows installer into the `dist` folder (on a Windows PC).
+6. To get a desktop and Start menu shortcut that opens this copy without a terminal, right-click `scripts/install-local.ps1` and choose **Run with PowerShell** (after `npm install`). To update later, download the new code into the same folder and run `npm install` again; the shortcut keeps working.
 
 ## Setting up the AI Assistant
 
@@ -97,7 +99,8 @@ The backup needs the `git` command. On Windows, install [Git for Windows](https:
 | 0.8 | Undo History, crash recovery, recent files, help |
 | 0.9 | Stability: size limits, Preferences, crash reload, faster drawing |
 | **1.0** | **First public release, MIT licence** |
-| 1.x (next) | Curves and levels, layer masks, clone stamp, healing brush, PSD files |
+| **1.1** | **Levels and Curves, and much faster editing on big photos** |
+| 1.x (next) | Layer masks, clone stamp, healing brush, PSD files |
 
 ## How the code is organized
 
@@ -113,6 +116,7 @@ The key idea: every action is a **command** (in `src/renderer/commands.js`) with
   - `polish.js` crash recovery, recent files, Preferences, the Undo History window and the Help windows
   - `commands.js` the command engine and drawing commands; `edit-commands.js` brush, crop, resize, rotate and adjustment commands
   - `selection.js` selection masks and marching ants; `select-commands.js` selection and layer commands; `selection-tools.js` the Marquee, Lasso and Magic Wand; `filters.js` the filters
+  - `tone.js` Levels and Curves; `curve-editor.js` the graphs in their dialogs
   - `text-shapes.js` text layers and the Type, Shape, Gradient and Paint Bucket tools; `project.js` reading and writing .mnem project files
   - `smart-tools.js` Remove Background, Select Subject, Auto Tone and Generate Image; `connector.js` answers the Claude app
   - `brush.js` the brush engine; `canvas-tools.js` what each tool does with the mouse; `tool-options.js` the tool settings bar; `colors.js` foreground and background colors; `forms.js` settings dialogs
@@ -120,7 +124,7 @@ The key idea: every action is a **command** (in `src/renderer/commands.js`) with
   - `view.js` showing the image, zooming and panning
   - `ai-agent.js` the AI loop (ask, run commands, check the result, repeat); `ai-panel.js` the chat panel and AI Settings
   - `app.js` connects menus, shortcuts and panels; `tools.js` the tool bar
-- `scripts/backup.js` makes the versioned backup zips.
+- `scripts/backup.js` makes the versioned backup zips; `scripts/install-local.ps1` puts a Mnemosyne shortcut on the desktop and Start menu that runs this folder's code (see below).
 - `build/icon.png` is the app icon; the `build` section of `package.json` describes the installer.
 - `.github/workflows/` runs the tests on every pull request, builds the Windows installer, and runs a secret scan. The scan checks every push and pull request (and the whole history once a week) and flags any key or password it finds, so it can be removed and the key changed. It runs after the upload, so it can't stop one, and it doesn't look inside the backup zips.
 - `tests/` holds the automated tests (see Tests below); `backups/` holds the compressed copy of each earlier version.
@@ -128,7 +132,7 @@ The key idea: every action is a **command** (in `src/renderer/commands.js`) with
 
 ## Tests
 
-`npm test` opens Mnemosyne automatically and checks files, layers, undo, zoom, the painting and editing tools, selections, filters, blend modes, the clipboard, text, shapes, project files, smart tools, the Claude app connector, crash recovery (including a real crash and reload), recent files, Undo History, Preferences, size limits, and the AI Assistant. The AI part uses a fake Claude and a fake local server, so it costs nothing and needs no API key. Each test run uses its own temporary settings folder, so your saved API key and settings are left alone.
+`npm test` opens Mnemosyne automatically and checks files, layers, undo, zoom, the painting and editing tools, selections, filters, Levels and Curves, blend modes, the clipboard, text, shapes, project files, smart tools, the Claude app connector, crash recovery (including a real crash and reload), recent files, Undo History, Preferences, size limits, and the AI Assistant. The AI part uses a fake Claude and a fake local server, so it costs nothing and needs no API key. Each test run uses its own temporary settings folder, so your saved API key and settings are left alone.
 
 ## Licence
 

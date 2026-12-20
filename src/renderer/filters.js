@@ -2,7 +2,7 @@
 // emboss, plus the Posterize and Threshold adjustments.
 // The pixel math is in plain functions (so dialogs can preview them); each
 // one is also a command that the menus and the AI use.
-import { defineCommand, targetLayer, paint, P, obj } from './commands.js';
+import { defineCommand, targetLayer, editPixels, P, obj } from './commands.js';
 
 // ---------- pixel math ----------
 
@@ -88,10 +88,12 @@ export function motionBlur(img, angle = 0, distance = 10) {
   const rad = (angle * Math.PI) / 180;
   const dx = Math.cos(rad);
   const dy = -Math.sin(rad);
-  const offsets = [];
+  const ox = new Int32Array(n);
+  const oy = new Int32Array(n);
   for (let k = 0; k < n; k++) {
     const t = k - (n - 1) / 2;
-    offsets.push([Math.round(dx * t), Math.round(dy * t)]);
+    ox[k] = Math.round(dx * t);
+    oy[k] = Math.round(dy * t);
   }
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -99,9 +101,13 @@ export function motionBlur(img, angle = 0, distance = 10) {
         g = 0,
         b = 0,
         a = 0;
-      for (const [ox, oy] of offsets) {
-        const sx = Math.min(w - 1, Math.max(0, x + ox));
-        const sy = Math.min(h - 1, Math.max(0, y + oy));
+      for (let k = 0; k < n; k++) {
+        let sx = x + ox[k];
+        let sy = y + oy[k];
+        if (sx < 0) sx = 0;
+        else if (sx >= w) sx = w - 1;
+        if (sy < 0) sy = 0;
+        else if (sy >= h) sy = h - 1;
         const i = (sy * w + sx) * 4;
         r += src[i];
         g += src[i + 1];
@@ -185,29 +191,41 @@ export function pixelate(img, size = 10) {
   }
 }
 
-function convolveLuma(img, fn) {
+// Works out each pixel's red, green and blue from its 3 x 3 neighbourhood
+// (edge pixels count their nearest neighbour twice). fn gets the nine values:
+//   a b c
+//   d e f
+//   g h i
+function convolve3(img, fn) {
   const { width: w, height: h, data } = img;
   const src = new Uint8ClampedArray(data);
-  const at = (x, y, c) => src[(Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))) * 4 + c];
-  for (let y = 0; y < h; y++)
+  for (let y = 0; y < h; y++) {
+    const r0 = (y > 0 ? y - 1 : 0) * w * 4;
+    const r1 = y * w * 4;
+    const r2 = (y < h - 1 ? y + 1 : y) * w * 4;
     for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      for (let c = 0; c < 3; c++) data[i + c] = fn((dx, dy) => at(x + dx, y + dy, c));
+      const xl = (x > 0 ? x - 1 : 0) * 4;
+      const xc = x * 4;
+      const xr = (x < w - 1 ? x + 1 : x) * 4;
+      for (let c = 0; c < 3; c++) {
+        data[r1 + xc + c] = fn(src[r0 + xl + c], src[r0 + xc + c], src[r0 + xr + c], src[r1 + xl + c], src[r1 + xc + c], src[r1 + xr + c], src[r2 + xl + c], src[r2 + xc + c], src[r2 + xr + c]);
+      }
     }
+  }
 }
 
 // White paper with dark lines where colors change sharply.
 export function findEdges(img) {
-  convolveLuma(img, (p) => {
-    const gx = -p(-1, -1) - 2 * p(-1, 0) - p(-1, 1) + p(1, -1) + 2 * p(1, 0) + p(1, 1);
-    const gy = -p(-1, -1) - 2 * p(0, -1) - p(1, -1) + p(-1, 1) + 2 * p(0, 1) + p(1, 1);
+  convolve3(img, (a, b, c, d, e, f, g, h, i) => {
+    const gx = -a - 2 * d - g + c + 2 * f + i;
+    const gy = -a - 2 * b - c + g + 2 * h + i;
     return 255 - Math.min(255, Math.hypot(gx, gy));
   });
 }
 
 // Grey relief, as if pressed into metal.
 export function emboss(img) {
-  convolveLuma(img, (p) => 128 - p(-1, -1) - p(0, -1) - p(-1, 0) + p(1, 0) + p(0, 1) + p(1, 1));
+  convolve3(img, (a, b, c, d, e, f, g, h, i) => 128 - a - b - d + f + h + i);
   const { data } = img;
   for (let i = 0; i < data.length; i += 4) {
     const y = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
@@ -233,21 +251,17 @@ export function threshold(img, level = 128) {
 
 const note = ' Applies to one layer (the active layer unless layer_id is given), and only inside the selection if there is one.';
 
-function filterCommand({ name, label, description, params = {}, required = [], apply }) {
+// `pad` says how far outside the selected area a filter has to look (a blur
+// mixes in its neighbours), so a filter on a small selection only works
+// through that part of a big photo instead of all of it.
+function filterCommand({ name, label, description, params = {}, required = [], apply, pad = () => 0 }) {
   defineCommand({
     name,
     label,
     ai: true,
     description: description + note,
     params: obj({ ...params, layer_id: P.layer_id }, required),
-    run: (a) => {
-      const layer = targetLayer(a);
-      paint(layer, label, (ctx) => {
-        const img = ctx.getImageData(0, 0, layer.canvas.width, layer.canvas.height);
-        apply(img, a);
-        ctx.putImageData(img, 0, 0);
-      });
-    },
+    run: (a) => editPixels(targetLayer(a), label, (img) => apply(img, a), { pad: Math.ceil(pad(a)) }),
   });
 }
 
@@ -257,6 +271,7 @@ filterCommand({
   description: 'Blurs (softens) a layer evenly.',
   params: { radius: { type: 'number', minimum: 0.1, maximum: 250, description: 'Blur strength in pixels (1-3 = slight, 10 = strong, 50+ = very strong).' } },
   required: ['radius'],
+  pad: (a) => a.radius * 3 + 3,
   apply: (img, a) => gaussianBlur(img, a.radius),
 });
 
@@ -269,6 +284,7 @@ filterCommand({
     distance: { type: 'number', minimum: 1, maximum: 200, description: 'Length of the streaks in pixels.' },
   },
   required: ['distance'],
+  pad: (a) => a.distance,
   apply: (img, a) => motionBlur(img, a.angle || 0, a.distance),
 });
 
@@ -281,6 +297,7 @@ filterCommand({
     radius: { type: 'number', minimum: 0.1, maximum: 100, description: 'Size of the details to sharpen, in pixels. Default 1.' },
     threshold: { type: 'number', minimum: 0, maximum: 255, description: 'Ignore differences smaller than this (protects smooth areas). Default 0.' },
   },
+  pad: (a) => (a.radius ?? 1) * 3 + 3,
   apply: (img, a) => unsharpMask(img, a.amount ?? 100, a.radius ?? 1, a.threshold ?? 0),
 });
 
@@ -300,6 +317,7 @@ filterCommand({
   label: 'Mosaic',
   description: 'Turns a layer into big square pixels (mosaic / pixelate).',
   params: { cell_size: { type: 'number', minimum: 2, maximum: 500, description: 'Size of each square in pixels. Default 10.' } },
+  pad: () => Infinity, // the squares are counted from the layer's corner
   apply: (img, a) => pixelate(img, a.cell_size ?? 10),
 });
 
@@ -307,6 +325,7 @@ filterCommand({
   name: 'filter_find_edges',
   label: 'Find Edges',
   description: 'Turns a layer into outlines: dark lines where colors change, white elsewhere. Looks like a sketch.',
+  pad: () => 2,
   apply: (img) => findEdges(img),
 });
 
@@ -314,6 +333,7 @@ filterCommand({
   name: 'filter_emboss',
   label: 'Emboss',
   description: 'Turns a layer into a grey raised relief.',
+  pad: () => 2,
   apply: (img) => emboss(img),
 });
 

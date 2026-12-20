@@ -2,7 +2,7 @@
 // moving layers, cropping, resizing, rotating, flipping and color adjustments.
 // Like every command, each one is usable from the menus/tools and by the AI.
 import { app, newCanvas, markChanged, sizeProblem } from './document.js';
-import { defineCommand, CommandError, doc, targetLayer, paint, P, obj } from './commands.js';
+import { defineCommand, CommandError, doc, targetLayer, paint, editPixels, P, obj } from './commands.js';
 import { record } from './history.js';
 import { emit } from './events.js';
 import { Stroke } from './brush.js';
@@ -28,7 +28,7 @@ defineCommand({
     const layer = targetLayer(a);
     const s = new Stroke(layer.canvas.width, layer.canvas.height, { size: a.size ?? 20, hardness: a.hardness ?? 0.8, color: a.color || '#000000', opacity: a.opacity ?? 1 });
     s.addAll(a.points);
-    paint(layer, 'Brush', (ctx) => s.applyTo(ctx));
+    paint(layer, 'Brush', (ctx) => s.applyTo(ctx), { bounds: s.bounds() });
   },
 });
 
@@ -42,7 +42,7 @@ defineCommand({
     const layer = targetLayer(a);
     const s = new Stroke(layer.canvas.width, layer.canvas.height, { size: a.size ?? 20, hardness: a.hardness ?? 0.8, opacity: a.opacity ?? 1, mode: 'erase' });
     s.addAll(a.points);
-    paint(layer, 'Eraser', (ctx) => s.applyTo(ctx));
+    paint(layer, 'Eraser', (ctx) => s.applyTo(ctx), { bounds: s.bounds() });
   },
 });
 
@@ -257,34 +257,29 @@ defineCommand({
 // Each works on one layer's pixels. The pure functions are also used for the
 // live preview in the adjustment dialogs.
 
-const clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+// Changes red, green and blue through a table of 256 answers worked out once,
+// instead of doing the sum again for every pixel. `channel` is 'rgb' (all
+// three) or 'red', 'green' or 'blue'.
+export function applyLut(data, lut, channel = 'rgb') {
+  const n = data.length;
+  if (channel === 'rgb') {
+    for (let i = 0; i < n; i += 4) {
+      data[i] = lut[data[i]];
+      data[i + 1] = lut[data[i + 1]];
+      data[i + 2] = lut[data[i + 2]];
+    }
+  } else {
+    for (let i = { red: 0, green: 1, blue: 2 }[channel] || 0; i < n; i += 4) data[i] = lut[data[i]];
+  }
+}
 
 export function brightnessContrast(data, brightness = 0, contrast = 0) {
   const b = brightness * 1.5; // -150..150
   const c = contrast * 2.55;
   const f = (259 * (c + 255)) / (255 * (259 - c));
-  for (let i = 0; i < data.length; i += 4) {
-    data[i] = clamp(f * (data[i] + b - 128) + 128);
-    data[i + 1] = clamp(f * (data[i + 1] + b - 128) + 128);
-    data[i + 2] = clamp(f * (data[i + 2] + b - 128) + 128);
-  }
-}
-
-function rgbToHsl(r, g, b) {
-  r /= 255;
-  g /= 255;
-  b /= 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const l = (max + min) / 2;
-  if (max === min) return [0, 0, l];
-  const d = max - min;
-  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  let h;
-  if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
-  else if (max === g) h = (b - r) / d + 2;
-  else h = (r - g) / d + 4;
-  return [h / 6, s, l];
+  const lut = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v++) lut[v] = f * (v + b - 128) + 128;
+  applyLut(data, lut);
 }
 
 function hue2rgb(p, q, t) {
@@ -296,32 +291,55 @@ function hue2rgb(p, q, t) {
   return p;
 }
 
+// Each pixel goes from red/green/blue to hue/saturation/lightness and back.
+// The sums are written out in the loop (no helper lists per pixel), which
+// makes this several times faster on big photos.
 export function hueSaturation(data, hue = 0, saturation = 0, lightness = 0) {
   const hs = hue / 360;
   const sf = 1 + saturation / 100;
   const lf = lightness / 100;
   for (let i = 0; i < data.length; i += 4) {
     if (data[i + 3] === 0) continue;
-    let [h, s, l] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
-    h = (h + hs + 1) % 1;
-    s = Math.min(1, Math.max(0, s * sf));
-    l = lf >= 0 ? l + (1 - l) * lf : l * (1 + lf);
-    let r, g, b;
-    if (s === 0) r = g = b = l;
-    else {
-      const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
-      const p = 2 * l - q;
-      r = hue2rgb(p, q, h + 1 / 3);
-      g = hue2rgb(p, q, h);
-      b = hue2rgb(p, q, h - 1 / 3);
+    const r = data[i] / 255;
+    const g = data[i + 1] / 255;
+    const b = data[i + 2] / 255;
+    const max = r > g ? (r > b ? r : b) : g > b ? g : b;
+    const min = r < g ? (r < b ? r : b) : g < b ? g : b;
+    let l = (max + min) / 2;
+    let h = 0;
+    let s = 0;
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h /= 6;
     }
-    data[i] = Math.round(r * 255);
-    data[i + 1] = Math.round(g * 255);
-    data[i + 2] = Math.round(b * 255);
+    h = (h + hs + 1) % 1;
+    s *= sf;
+    if (s > 1) s = 1;
+    else if (s < 0) s = 0;
+    l = lf >= 0 ? l + (1 - l) * lf : l * (1 + lf);
+    if (s === 0) {
+      data[i] = data[i + 1] = data[i + 2] = Math.round(l * 255);
+      continue;
+    }
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    data[i] = Math.round(hue2rgb(p, q, h + 1 / 3) * 255);
+    data[i + 1] = Math.round(hue2rgb(p, q, h) * 255);
+    data[i + 2] = Math.round(hue2rgb(p, q, h - 1 / 3) * 255);
   }
 }
 
 export function invert(data) {
+  // Four bytes at a time: flips red, green and blue and leaves opacity alone.
+  if (data.byteOffset % 4 === 0 && data.length % 4 === 0) {
+    const px = new Uint32Array(data.buffer, data.byteOffset, data.length / 4);
+    for (let i = 0; i < px.length; i++) px[i] ^= 0x00ffffff;
+    return;
+  }
   for (let i = 0; i < data.length; i += 4) {
     data[i] = 255 - data[i];
     data[i + 1] = 255 - data[i + 1];
@@ -336,12 +354,9 @@ export function desaturate(data) {
   }
 }
 
-function adjust(label, layer, fn) {
-  paint(layer, label, (ctx) => {
-    const img = ctx.getImageData(0, 0, layer.canvas.width, layer.canvas.height);
-    fn(img.data);
-    ctx.putImageData(img, 0, 0);
-  });
+// Runs a color adjustment on a layer (only on the selected area, if there is one).
+export function adjust(label, layer, fn) {
+  editPixels(layer, label, (img) => fn(img.data));
 }
 
 const layerNote = ' Applies to one layer (the active layer unless layer_id is given).';

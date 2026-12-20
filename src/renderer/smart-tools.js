@@ -1,7 +1,7 @@
 // v0.6 smart tools: AI image generation (local Stable Diffusion), Remove
 // Background, Select Subject and Auto Tone. All are commands the AI can use.
 import { app, Layer } from './document.js';
-import { defineCommand, CommandError, doc, targetLayer, paint, P, obj } from './commands.js';
+import { defineCommand, CommandError, doc, targetLayer, paint, editPixels, P, obj } from './commands.js';
 import { grouped } from './history.js';
 import { insertLayer } from './select-commands.js';
 import { makeSelection, setSelection, combineMasks, featherMask, invertMask, blankMask } from './selection.js';
@@ -160,11 +160,8 @@ defineCommand({
   params: obj({ layer_id: P.layer_id }),
   run: (a) => {
     const layer = targetLayer(a);
-    paint(layer, 'Auto Tone', (ctx) => {
-      const img = ctx.getImageData(0, 0, layer.canvas.width, layer.canvas.height);
-      autoTone(img);
-      ctx.putImageData(img, 0, 0);
-    });
+    // Measures the whole layer, also when only part of it is selected.
+    editPixels(layer, 'Auto Tone', autoTone, { pad: Infinity });
   },
 });
 

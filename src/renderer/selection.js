@@ -188,23 +188,26 @@ export function invertMask(mask) {
 
 // After a layer has been painted, keeps the change only inside the selection:
 // result = before * (1 - mask) + after * mask.
-export function clipToSelection(layer, before) {
+// `before` holds the pixels of `area` ({ x, y, w, h }, the whole layer if left
+// out) as they were; only that area is touched.
+export function clipToSelection(layer, before, area = { x: 0, y: 0, w: layer.canvas.width, h: layer.canvas.height }) {
   const sel = currentSelection();
   if (!sel || sel.mask.width !== layer.canvas.width || sel.mask.height !== layer.canvas.height) return;
-  const w = layer.canvas.width;
-  const h = layer.canvas.height;
-  const inside = newCanvas(w, h);
+  const inside = newCanvas(area.w, area.h);
   const gi = inside.getContext('2d');
-  gi.drawImage(layer.canvas, 0, 0);
+  gi.drawImage(layer.canvas, -area.x, -area.y);
   gi.globalCompositeOperation = 'destination-in';
-  gi.drawImage(sel.mask, 0, 0);
+  gi.drawImage(sel.mask, -area.x, -area.y);
   const ctx = layer.ctx;
   ctx.save();
-  ctx.putImageData(before, 0, 0);
+  ctx.putImageData(before, area.x, area.y);
+  ctx.beginPath();
+  ctx.rect(area.x, area.y, area.w, area.h);
+  ctx.clip();
   ctx.globalCompositeOperation = 'destination-out';
   ctx.drawImage(sel.mask, 0, 0);
   ctx.globalCompositeOperation = 'lighter';
-  ctx.drawImage(inside, 0, 0);
+  ctx.drawImage(inside, area.x, area.y);
   ctx.restore();
 }
 

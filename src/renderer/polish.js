@@ -145,7 +145,7 @@ const SHORTCUTS = [
   ['Tools', [['V', 'Move'], ['M', 'Marquee'], ['L', 'Lasso'], ['W', 'Magic Wand'], ['C', 'Crop'], ['I', 'Eyedropper'], ['B', 'Brush'], ['E', 'Eraser'], ['G', 'Gradient'], ['K', 'Paint Bucket'], ['T', 'Type'], ['U', 'Shape'], ['H', 'Hand'], ['Z', 'Zoom'], ['[ and ]', 'Smaller / bigger brush'], ['X', 'Swap colors'], ['D', 'Default colors (black and white)']]],
   ['Selections', [['Ctrl+A', 'Select all'], ['Ctrl+D', 'Deselect'], ['Ctrl+Shift+I', 'Inverse'], ['Shift+F6', 'Feather'], ['Shift while selecting', 'Add to the selection'], ['Alt while selecting', 'Subtract from it']]],
   ['Layers', [['Ctrl+Shift+N', 'New layer'], ['Ctrl+J', 'Layer via Copy'], ['Ctrl+Shift+J', 'Layer via Cut'], ['Ctrl+E', 'Merge Down'], ['Ctrl+] / Ctrl+[', 'Bring forward / Send backward']]],
-  ['Image', [['Ctrl+U', 'Hue/Saturation'], ['Ctrl+I', 'Invert'], ['Ctrl+Shift+U', 'Desaturate'], ['Ctrl+Shift+L', 'Auto Tone'], ['Ctrl+Alt+I', 'Image Size'], ['Ctrl+Alt+C', 'Canvas Size']]],
+  ['Image', [['Ctrl+L', 'Levels'], ['Ctrl+M', 'Curves'], ['Ctrl+U', 'Hue/Saturation'], ['Ctrl+I', 'Invert'], ['Ctrl+Shift+U', 'Desaturate'], ['Ctrl+Shift+L', 'Auto Tone'], ['Ctrl+Alt+I', 'Image Size'], ['Ctrl+Alt+C', 'Canvas Size']]],
   ['View', [['Ctrl+= / Ctrl+-', 'Zoom in / out'], ['Ctrl+0', 'Fit on screen'], ['Ctrl+1', 'Actual pixels'], ['Space+drag', 'Move around'], ['Ctrl+mouse wheel', 'Zoom']]],
   ['AI', [['Ctrl+/', 'Ask the AI Assistant'], ['Ctrl+K', 'AI Settings']]],
   ['Other', [['Ctrl+,', 'Preferences'], ['F1', 'Getting Started'], ['Ctrl+F1', 'This list']]],

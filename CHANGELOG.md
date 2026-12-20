@@ -2,7 +2,15 @@
 
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
-## Unreleased
+## 1.1.0 (2026-12-20)
+- New: **Levels** (Image > Adjustments > Levels, Ctrl+L). Set the black point, the white point and the midtones while watching a graph of the picture's brightness. The best first fix for a flat, hazy, dark or washed-out photo.
+- New: **Curves** (Image > Adjustments > Curves, Ctrl+M). Click the line to add a point and drag it up to brighten or down to darken that part of the brightness range. The curve is smooth and never overshoots.
+- Levels and Curves can work on all colors or on red, green or blue alone (to fix a color tint), have a live preview, stay inside the selection, and are available to the AI Assistant and the Claude app as `adjust_levels` and `adjust_curves`.
+- Much faster on big photos. Mnemosyne used to copy the whole layer before and after every edit; now it only looks at the part an edit can change (the brush stroke's own area, or the selected area). Measured on a 24-megapixel photo: a brush stroke takes 14 ms instead of 131 ms, a fill in a small selection 9 ms instead of 157 ms, a Hue/Saturation change in a small selection 19 ms instead of 1.2 seconds, and a Gaussian Blur in a small selection 0.05 seconds instead of 3.6 seconds.
+- Faster filters on the whole picture too: Find Edges and Emboss are about 4 times faster, Motion Blur about 6 times, Brightness/Contrast and Invert almost twice.
+- `scripts/install-local.ps1` adds a desktop and Start menu shortcut that runs Mnemosyne straight from a downloaded copy of the code.
+- `npm run backup` now also works from a Git Bash terminal on Windows (it picked up the wrong `tar` program there and failed).
+- The crash-recovery test now also passes on Windows (it restarted Mnemosyne before Windows had finished closing the crashed one).
 - The secret scan now also checks the whole history once a week, and the README describes it correctly: it flags keys after an upload so they can be removed and changed; it does not block uploads.
 - The automatic checks use the current versions of GitHub's actions (the old ones were being retired), and the installer build only gets permission to change the repository in the final step that publishes a release.
 - SECURITY.md now says plainly that pictures of your image are sent to Anthropic when you use Claude (the AI Assistant or the Claude desktop app), and what stays on your computer. It also explains how to ask for a private contact if the "Report a vulnerability" button isn't shown.

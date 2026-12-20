@@ -47,11 +47,27 @@ export class Stroke {
     this.last = null;
     this.leftover = 0;
     this.points = [];
+    this.box = null; // the rectangle the dabs have covered so far: [left, top, right, bottom]
   }
 
   stamp(x, y) {
     const half = this.dab.width / 2;
     this.ctx.drawImage(this.dab, x - half, y - half);
+    const b = this.box;
+    if (!b) this.box = [x - half, y - half, x + half, y + half];
+    else {
+      if (x - half < b[0]) b[0] = x - half;
+      if (y - half < b[1]) b[1] = y - half;
+      if (x + half > b[2]) b[2] = x + half;
+      if (y + half > b[3]) b[3] = y + half;
+    }
+  }
+
+  // Where the stroke painted, so only that part of the layer has to be
+  // remembered for Undo (with a pixel to spare on each side).
+  bounds() {
+    const b = this.box;
+    return b ? { x: Math.floor(b[0]) - 1, y: Math.floor(b[1]) - 1, w: Math.ceil(b[2] - b[0]) + 3, h: Math.ceil(b[3] - b[1]) + 3 } : { x: 0, y: 0, w: 0, h: 0 };
   }
 
   add(x, y) {

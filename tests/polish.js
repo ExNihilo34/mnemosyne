@@ -16,6 +16,22 @@ const assert = (c, m) => {
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-polish-'));
 const userData = path.join(home, 'profile');
 
+// Stops Mnemosyne dead, as a crash would. On Windows the app's helper
+// programs must go too (and need a moment to let go of the settings folder),
+// or the next start finds the folder still in use and gives up.
+async function crash(app) {
+  const pid = app.process().pid;
+  if (process.platform === 'win32') {
+    try {
+      require('child_process').execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' });
+    } catch {}
+    await new Promise((r) => setTimeout(r, 2500));
+  } else {
+    app.process().kill('SIGKILL');
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
 async function start() {
   const app = await electron.launch({ args: ['--no-sandbox', `--user-data-dir=${userData}`, root], executablePath: require('electron') });
   const win = await app.firstWindow();
@@ -139,8 +155,7 @@ const pixel = (M, x, y) => M(([x, y]) => Array.from(window.__mnemosyne.app.doc.a
   const again = await M(async () => (await import('./renderer/polish.js')).autosave());
   assert(again === false, 'no new copy when nothing changed since the last one');
   assert(errors.length === 0, 'no errors in the first run: ' + (errors.join('; ') || 'none'));
-  app.process().kill('SIGKILL');
-  await new Promise((r) => setTimeout(r, 500));
+  await crash(app);
 
   // ---------- second run, after the "crash" ----------
   ({ app, win, errors, M, H } = await start());
