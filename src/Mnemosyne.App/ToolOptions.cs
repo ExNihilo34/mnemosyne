@@ -43,9 +43,11 @@ public sealed class BrushOptions(double size)
         Size = Math.Clamp(Math.Round(Size + (bigger ? step : -step)), 1, 500);
     }
 
+    public SliderOption SizeOption => new("Size", 1, 500, 1, () => Size, v => Size = v, v => $"{v:0} px", Curved: true);
+
     public IReadOnlyList<Option> List() =>
     [
-        new SliderOption("Size", 1, 500, 1, () => Size, v => Size = v, v => $"{v:0} px", Curved: true),
+        SizeOption,
         new SliderOption("Hardness", 0, 1, 0.01, () => Hardness, v => Hardness = v, v => $"{v * 100:0}%"),
         new SliderOption("Opacity", 0.01, 1, 0.01, () => Opacity, v => Opacity = v, v => $"{v * 100:0}%"),
     ];
@@ -53,7 +55,7 @@ public sealed class BrushOptions(double size)
 
 public sealed class ToolSettings
 {
-    public readonly BrushOptions Brush = new(20), Eraser = new(40), Clone = new(40);
+    public readonly BrushOptions Brush = new(20), Eraser = new(40), Clone = new(40), Heal = new(40);
 
     // Selection tools
     public string SelectShape = "rectangle";

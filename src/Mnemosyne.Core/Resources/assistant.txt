@@ -11,6 +11,7 @@ How the image works:
 - Text: use add_text_layer for words (titles, captions, signs). It returns the text box size, so you can center it; edit_text_layer changes it later. get_document_info shows text layers and their words.
 - Smart tools: generate_image makes a realistic or painted picture from a description using the image generator on this computer (if it isn't set up, say so and draw with shapes instead); remove_background cuts the subject out of a plain background; select_subject selects it; auto_tone fixes a dull or tinted photo.
 - Tone: adjust_levels (black point, white point and midtone gamma) is the best first fix for a flat, hazy, too dark or too bright photo; adjust_curves bends brightness with a smooth curve (an S-curve adds contrast, lifting the middle brightens). Both can work on one color channel (red, green or blue) to fix a color tint.
+- heal_area makes spots, wires and small objects disappear by filling them with matching texture from around them. Prefer it over clone_stroke for removing things.
 - clone_stroke copies pixels from one spot over another, like a clone stamp: good for covering a small blemish or repeating a texture.
 - fill_area is a paint bucket: it fills a flat-colored area (like the inside of a shape) with a new color.
 - Layer tools: duplicate_layer, layer_via_copy (copy the selected part to its own layer), add_layer_mask (hide what is outside the selection without erasing it), merge_down, move_layer_in_stack, set_layer_blend_mode (multiply for shadows, screen for glows, overlay/soft-light for color and contrast).

@@ -41,7 +41,7 @@ public sealed partial class Editor
 
     static readonly HashSet<string> slow =
     [
-        .. PixelOp.Names, "select_color", "fill_area", "feather_selection", "select_subject", "remove_background", "crop_image", "crop_to_selection", "resize_image",
+        .. PixelOp.Names, "heal_area", "select_color", "fill_area", "feather_selection", "select_subject", "remove_background", "crop_image", "crop_to_selection", "resize_image",
         "resize_canvas", "rotate_image", "flip_image", "flatten_image", "merge_down", "layer_via_copy", "add_layer_mask", "remove_layer_mask", "set_layer_mask", "invert_layer_mask", "select_polygon", "select_ellipse", "move_layer", "transform_layer", "draw_gradient",
     ];
 
@@ -316,6 +316,40 @@ public sealed partial class Editor
                     OffsetX = (int)Math.Round(a.Num("source_x") - first.X),
                     OffsetY = (int)Math.Round(a.Num("source_y") - first.Y),
                 });
+            },
+            ["heal_area"] = a =>
+            {
+                var layer = PaintTarget(a);
+                float size = (float)a.Num("size", 30);
+                var points = a.Points("points");
+                var hole = Shape((c, p) =>
+                {
+                    using var b = new SKPathBuilder();
+                    b.AddPoly(points.Select(q => new SKPoint((float)q.X, (float)q.Y)).ToArray(), false);
+                    if (points.Count == 1) c.DrawCircle((float)points[0].X, (float)points[0].Y, size / 2, p);
+                    else
+                    {
+                        using var path = b.Detach();
+                        (p.Style, p.StrokeWidth, p.StrokeCap, p.StrokeJoin) = (SKPaintStyle.Stroke, size, SKStrokeCap.Round, SKStrokeJoin.Round);
+                        c.DrawPath(path, p);
+                    }
+                });
+                if (D.Selection?.Mask.Data is { } selected)
+                    for (int i = 0; i < selected.Length; i++)
+                        if (selected[i] == 0) hole.Data[i] = 0;
+                if (Selection.From(hole) is not { } found) return null;
+                // Enough of the surroundings to find matching pieces, but not the whole of a big picture.
+                var around = found.Bounds.Grow(Math.Max(80, Math.Max(found.Bounds.W, found.Bounds.H))).Intersect(D.Bounds);
+                Paint(layer, "Healing Brush", (px, area) =>
+                {
+                    var work = PixelBuffer.Read(px, around);
+                    if (px.Part(around).IsEmpty()) throw new CommandException($"there is nothing on the layer \"{layer.Name}\" there. Click the layer with the picture first");
+                    var part = new byte[around.W * around.H];
+                    for (int y = 0; y < around.H; y++) Buffer.BlockCopy(hole.Data, (around.Y + y) * hole.Width + around.X, part, y * around.W, around.W);
+                    if (!Healing.Fill(work, part)) throw new CommandException("there isn't enough picture around that spot to fill it. Use a smaller brush");
+                    work.Write(px, area, area.X - around.X, area.Y - around.Y);
+                }, bounds: found.Bounds);
+                return null;
             },
             ["fill_area"] = a =>
             {

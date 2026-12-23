@@ -382,7 +382,7 @@ public sealed class Info : Dialog
     [
         ("Files", [("Ctrl+N", "New image"), ("Ctrl+O", "Open"), ("Ctrl+S", "Save"), ("Ctrl+Shift+S", "Save As (choose .mnem to keep layers)")]),
         ("Edit", [("Ctrl+Z", "Undo"), ("Ctrl+Shift+Z or Ctrl+Y", "Redo"), ("Ctrl+Alt+Z", "Undo History"), ("Ctrl+X / C / V", "Cut / Copy / Paste"), ("Delete", "Clear the selected area"), ("Alt+Backspace", "Fill with foreground color"), ("Ctrl+Backspace", "Fill with background color")]),
-        ("Tools", [("V", "Move"), ("M", "Marquee"), ("L", "Lasso"), ("W", "Magic Wand"), ("C", "Crop"), ("I", "Eyedropper"), ("B", "Brush"), ("S", "Clone Stamp"), ("E", "Eraser"), ("G", "Gradient"), ("K", "Paint Bucket"), ("T", "Type"), ("U", "Shape"), ("H", "Hand"), ("Z", "Zoom"), ("[ and ]", "Smaller / bigger brush"), ("Shift+click", "Straight line with a brush"), ("X", "Swap the two colors"), ("D", "Black and white colors")]),
+        ("Tools", [("V", "Move"), ("M", "Marquee"), ("L", "Lasso"), ("W", "Magic Wand"), ("C", "Crop"), ("I", "Eyedropper"), ("B", "Brush"), ("S", "Clone Stamp"), ("J", "Healing Brush"), ("E", "Eraser"), ("G", "Gradient"), ("K", "Paint Bucket"), ("T", "Type"), ("U", "Shape"), ("H", "Hand"), ("Z", "Zoom"), ("[ and ]", "Smaller / bigger brush"), ("Shift+click", "Straight line with a brush"), ("X", "Swap the two colors"), ("D", "Black and white colors")]),
         ("Free Transform", [("Ctrl+T", "Resize, turn or mirror the active layer, or what is selected on it"), ("Shift on a corner", "Stretch freely instead of keeping the shape"), ("Shift while turning", "Turn in steps of 15 degrees"), ("Alt", "Resize around the middle"), ("Enter or Esc", "Apply or cancel")]),
         ("Crop", [("C, then drag", "Choose the area to keep"), ("Shift", "Keep it square"), ("Arrow keys", "Move the frame by 1 pixel (Shift: 10)"), ("Enter or Esc", "Crop or cancel")]),
         ("Selections", [("Ctrl+A", "Select all"), ("Ctrl+D", "Deselect"), ("Ctrl+Shift+I", "Inverse"), ("Shift+F6", "Feather"), ("Shift while selecting", "Add to the selection"), ("Alt while selecting", "Subtract from it")]),
@@ -416,7 +416,7 @@ public sealed class Info : Dialog
             ("Pick a tool", "on the left. The bar at the top shows its settings and a tip."),
             ("Layers", "(right) keep things separate. Make a new one before trying something, so it's easy to undo or hide."),
             ("Hide parts", "of a layer with its mask (the button with the dot). Paint with black to hide and with white to bring back."),
-            ("Improve a photo", "with Image > Light and Color, and cut it to size with the Crop tool (C)."),
+            ("Improve a photo", "with Image > Light and Color, cut it to size with the Crop tool (C), and paint over spots with the Healing Brush (J)."),
             ("Select", "an area (Marquee, Lasso or Magic Wand) to change only that part."),
             ("Undo", "anything with Ctrl+Z, or jump back several steps with Edit > Undo History."),
             ("Save", "with Ctrl+S. Choose \"Mnemosyne project (.mnem)\" to keep layers and editable text; PNG or JPG for sharing."),

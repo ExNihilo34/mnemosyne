@@ -188,8 +188,8 @@ internal static unsafe class StartupHook
             try
             {
                 if (wish[0] == "settle") Application.Current?.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle); // comes after everything that waits
-                else if (wish[0] == "drop") Application.Current.Dispatcher.Invoke(() => DropFiles(wish[1..]));
-                else Application.Current.Dispatcher.Invoke(() => Draw(file), DispatcherPriority.ContextIdle);
+                else if (wish[0] == "drop") Application.Current!.Dispatcher.Invoke(() => DropFiles(wish[1..]));
+                else Application.Current!.Dispatcher.Invoke(() => Draw(file), DispatcherPriority.ContextIdle);
             }
             catch (Exception) when (wish[0] == "settle")
             {

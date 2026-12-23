@@ -300,6 +300,76 @@ public sealed class BucketTool(IShell s) : Tool(s, "bucket", "Paint Bucket Tool"
     }
 }
 
+/// <summary>Paint over something, and it is replaced with what is around it.</summary>
+public sealed class HealTool(IShell s) : Tool(s, "heal", "Healing Brush Tool", Key.J, "Paint over a spot, a wire or a small object to make it disappear. [ and ] change the size.")
+{
+    readonly List<Point> path = [];
+    bool painting, working;
+
+    public override BrushOptions Brush => Shell.Settings.Heal;
+    public override IReadOnlyList<Option> Options => [Brush.SizeOption];
+
+    public override void Down(Pointer p)
+    {
+        if (working || LayerToUse() is not { } layer) return;
+        if (layer.Text is not null)
+        {
+            Shell.Status("The Healing Brush is for pictures, not for words. Click the layer with the picture first.", problem: true);
+            return;
+        }
+        path.Clear();
+        painting = true;
+        Move(p);
+    }
+
+    public override void Move(Pointer p)
+    {
+        if (!painting) return;
+        var at = new Point(p.X, p.Y);
+        if (path.Count == 0 || (path[^1] - at).Length >= 1) path.Add(at);
+    }
+
+    public override async void Up(Pointer p)
+    {
+        if (!painting) return;
+        (painting, working) = (false, true); // what was painted stays visible until the result is there
+        try
+        {
+            await Shell.Run("heal_area", new JsonObject { ["points"] = new JsonArray([.. path.Select(q => new JsonArray(q.X, q.Y))]), ["size"] = Math.Max(2, Brush.Size) });
+        }
+        finally
+        {
+            working = false;
+            path.Clear();
+            View.Overlay.InvalidateVisual();
+        }
+    }
+
+    public override void Cancel()
+    {
+        if (!painting) return;
+        painting = false;
+        path.Clear();
+    }
+
+    public override void DrawOverlay(DrawingContext dc)
+    {
+        if (path.Count > 0)
+        {
+            var line = new StreamGeometry();
+            using (var g = line.Open())
+            {
+                g.BeginFigure(View.ToScreen(path[0].X, path[0].Y), false, false);
+                g.PolyLineTo([.. path.Skip(1).DefaultIfEmpty(path[0]).Select(q => View.ToScreen(q.X, q.Y))], true, true);
+            }
+            dc.PushOpacity(0.55);
+            dc.DrawGeometry(null, Frozen(new Pen(Ui.Brush("Accent"), Math.Max(1, Brush.Size * View.Zoom)) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }), line);
+            dc.Pop();
+        }
+        DrawBrush(dc, Brush.Size);
+    }
+}
+
 public sealed class GradientTool(IShell s) : Tool(s, "gradient", "Gradient Tool", Key.G, "Drag to paint a gradient from the foreground to the background color. Shift snaps to 45°.")
 {
     (Point Start, Point End)? drag;

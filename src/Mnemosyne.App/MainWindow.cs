@@ -91,7 +91,7 @@ public sealed partial class MainWindow : Window, IShell
         tools =
         [
             new MoveTool(this, () => Do("edit.transform")), new MarqueeTool(this), new LassoTool(this), new WandTool(this), new CropTool(this), new EyedropperTool(this),
-            new BrushTool(this, StrokeKind.Paint), new BrushTool(this, StrokeKind.Clone), new BrushTool(this, StrokeKind.Erase), new GradientTool(this), new BucketTool(this),
+            new BrushTool(this, StrokeKind.Paint), new BrushTool(this, StrokeKind.Clone), new HealTool(this), new BrushTool(this, StrokeKind.Erase), new GradientTool(this), new BucketTool(this),
             typeTool, new ShapeTool(this), new HandTool(this), new ZoomTool(this),
         ];
         transform = new TransformTool(this, () =>

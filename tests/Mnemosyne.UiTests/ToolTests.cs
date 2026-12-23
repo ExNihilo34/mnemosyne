@@ -11,6 +11,45 @@ public class ToolTests
     }
 
     [UiFact]
+    public void Healing_brush()
+    {
+        using var app = new Driver(size: (1366, 768));
+        app.NewImage(800, 600);
+        app.Press("Ctrl+1");
+        app.Press("G"); // a background with something to match
+        app.Drag([(100, 100), (700, 500)]);
+        app.WaitStatus("Done: Gradient");
+        var clean = app.Export();
+        app.Press("X");
+        app.Press("U");
+        app.Drag([(380, 280), (420, 320)]);
+        app.Press("Ctrl+E"); // the white square is part of the picture now
+        Assert.Equal("#ffffff", app.Export().At(400, 300));
+        app.Press("J");
+        app.Set("option-size", "30");
+        app.Press("Enter");
+        app.DragHolding(() => app.Shot("healing"), app.OnScreen(385, 285), app.OnScreen(420, 285), app.OnScreen(420, 300), app.OnScreen(380, 300), app.OnScreen(380, 318), app.OnScreen(420, 318));
+        app.WaitStatus("Done: Healing Brush");
+        app.Shot("healed");
+        var healed = app.Export();
+        foreach (var (x, y) in new[] { (385, 285), (400, 300), (418, 318), (400, 270) })
+            Assert.InRange(Math.Abs(Convert.ToInt32(healed.At(x, y)[1..3], 16) - Convert.ToInt32(clean.At(x, y)[1..3], 16)), 0, 12);
+        app.Press("Ctrl+Z");
+        app.WaitStatus("Undid: Healing Brush");
+        Assert.Equal("#ffffff", app.Export().At(400, 300));
+        app.Click("layer-add");
+        app.ClickImage(400, 300);
+        app.WaitStatus("nothing on the layer");
+        app.Press("T");
+        app.ClickImage(100, 100);
+        app.Type("Hi");
+        app.Press("Ctrl+Enter");
+        app.Press("J");
+        app.ClickImage(110, 110);
+        app.WaitStatus("not for words");
+    }
+
+    [UiFact]
     public void Painting_tools()
     {
         using var app = new Driver(size: (1366, 768));

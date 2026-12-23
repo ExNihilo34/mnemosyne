@@ -2,6 +2,10 @@
 
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+## 2.7.0 (2026-12-23)
+- **Healing Brush** (J): paint over a spot, a wire or a small object and it disappears. Mnemosyne fills the place with matching texture from around it and evens out the light, so no edge is left. Works offline and takes about a second, even in a big photo.
+- The AI Assistant and the Claude app use it for requests like "remove the sign".
+
 ## 2.6.0 (2026-12-23)
 - **Layer masks**: hide parts of a layer without erasing them. Click the mask button in the Layers panel and paint: black hides, white brings back. Select something first and only that part stays visible. Shift+click the mask to turn it off for a moment.
 - The colors switch to black and white while you work on a mask, and your own colors come back afterwards.
