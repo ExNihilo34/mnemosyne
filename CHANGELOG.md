@@ -2,6 +2,12 @@
 
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+## 2.5.0 (2026-12-23)
+- **Light and Color** (Image menu, Ctrl+Shift+A): one window with what a photo needs most: brightness, contrast, bright parts, dark parts, warmth, tint and vividness. Making a photo brighter doesn't burn out the bright parts.
+- **Ready-made looks** in that window: Brighter, Vivid, Warm evening, Cool morning, Soft and faded, Dark and moody, Black and white. A look only sets the sliders, so you can fine-tune it.
+- The AI Assistant and the Claude app use it for requests like "make the photo warmer".
+- The line at the bottom now says what was done ("Done: Gaussian Blur") instead of still showing an older message.
+
 ## 2.4.0 (2026-12-23)
 - **Better Crop tool**: the frame stays until you press Enter, and you can drag its corners and sides, move it with the mouse or the arrow keys, and turn it. Before, every correction meant starting over.
 - **Fixed shapes** for cropping: square, 4:3, 3:2, 16:9, upright and phone shapes, or the shape of the picture itself.

@@ -79,7 +79,7 @@ public sealed partial class MainWindow
         bar.Items.Add(Top("_Edit", M("_Undo", "edit.undo", "Ctrl+Z", Needs.Undo), M("_Redo", "edit.redo", "Ctrl+Shift+Z", Needs.Redo), M("Undo _History...", "edit.history", "Ctrl+Alt+Z", img), Line(),
             M("Cu_t", "edit.cut", "Ctrl+X", img), M("_Copy", "edit.copy", "Ctrl+C", img), M("_Paste", "edit.paste", "Ctrl+V"), M("Cl_ear", "edit.clear", "Delete", sel), Line(), M("Free _Transform", "edit.transform", "Ctrl+T", img), Line(),
             M("Fill with _Foreground Color", "edit.fillFg", "Alt+Backspace", img), M("Fill with _Background Color", "edit.fillBg", "Ctrl+Backspace", img), Line(), M("Prefere_nces...", "edit.preferences", "Ctrl+,"), M("AI _Settings...", "ai.settings", "Ctrl+K")));
-        bar.Items.Add(Top("_Image",
+        bar.Items.Add(Top("_Image", M("Li_ght and Color...", "adjust.lightColor", "Ctrl+Shift+A", img),
             Sub("_Adjustments", M("_Levels...", "adjust.levels", "Ctrl+L", img), M("Cur_ves...", "adjust.curves", "Ctrl+M", img), M("_Brightness/Contrast...", "adjust.brightnessContrast", "", img), M("_Hue/Saturation...", "adjust.hueSaturation", "Ctrl+U", img), Line(),
                 M("_Invert", "adjust.invert", "Ctrl+I", img), M("_Desaturate", "adjust.desaturate", "Ctrl+Shift+U", img), M("_Posterize...", "adjust.posterize", "", img), M("_Threshold...", "adjust.threshold", "", img)),
             M("Auto _Tone", "image.autoTone", "Ctrl+Shift+L", img), M("Remove _Background...", "image.removeBackground", "", img), Line(), M("_Image Size...", "image.size", "Ctrl+Alt+I", img), M("Canva_s Size...", "image.canvasSize", "Ctrl+Alt+C", img), M("Cro_p", "image.crop", "", img),
@@ -322,6 +322,7 @@ public sealed partial class MainWindow
             ["edit.fillBg"] = () => _ = Run("fill_layer", J(("color", Palette.Background))),
             ["edit.preferences"] = Preferences,
 
+            ["adjust.lightColor"] = LightAndColor,
             ["adjust.levels"] = Levels,
             ["adjust.curves"] = Curves,
             ["adjust.brightnessContrast"] = () => Adjustment("Brightness/Contrast", "adjust_brightness_contrast", [Slide("brightness", "Brightness", -100, 100, 0), Slide("contrast", "Contrast", -100, 100, 0)]),
@@ -504,7 +505,7 @@ public sealed partial class MainWindow
     // ---------- dialogs ----------
 
     /// <summary>A dialog whose effect shows on the picture while you change it.</summary>
-    void Adjustment(string title, string command, IReadOnlyList<Field> fields, Action<JsonObject>? tidy = null)
+    void Adjustment(string title, string command, IReadOnlyList<Field> fields, Action<JsonObject>? tidy = null, Action<Form>? made = null, Action<JsonObject, string>? changed = null)
     {
         if (!Ready()) return;
         var layer = Editor.Doc!.ActiveLayer;
@@ -524,7 +525,15 @@ public sealed partial class MainWindow
             else if (command == "remove_background") preview.Show(b => RemoveBackground(b, v["tolerance"]!.GetValue<double>()), whole: true);
             else preview.Show(PixelOp.Create(command, new Args(v)));
         }
-        var form = new Form(this, title, [.. fields, new CheckField("preview", "Show on the picture", true)], canReset: true) { OnChange = (v, _) => Show(v) };
+        var form = new Form(this, title, [.. fields, new CheckField("preview", "Show on the picture", true)], canReset: true) 
+        {
+            OnChange = (v, id) =>
+            {
+                changed?.Invoke(v, id);
+                Show(v);
+            },
+        };
+        made?.Invoke(form);
         PlaceBeside(form);
         form.Loaded += (_, _) => form.Changed("");
         if (form.Ask() is not { } result) return;
@@ -561,6 +570,36 @@ public sealed partial class MainWindow
     }
 
     static readonly ChoiceField channel = new("channel", "Colors", "rgb", ("rgb", "All (RGB)"), ("red", "Red only"), ("green", "Green only"), ("blue", "Blue only"));
+
+    void LightAndColor()
+    {
+        static NumberField Slide(string id, string label, string tip) => new(id, label, -100, 100, 0, 1, Slide: true, Tip: tip);
+        Form? form = null;
+        string look = "none";
+        Adjustment("Light and Color", "adjust_light_color",
+        [
+            new ChoiceField("look", "Look", "none", [.. LightColor.Looks.Select(l => (l.Id, l.Name))]),
+            Slide("exposure", "Brightness", "Darker or brighter, without burning out the bright parts"), Slide("contrast", "Contrast", "More or less difference between dark and light"),
+            Slide("highlights", "Bright parts", "Only the bright parts. To the left brings back a pale sky"), Slide("shadows", "Dark parts", "Only the dark parts. To the right shows what is hidden in the shadows"),
+            Slide("warmth", "Warmth", "Bluer like a winter morning, or more golden like an evening"), Slide("tint", "Tint", "Greener or pinker. Fixes the color of lamps in a photo"),
+            Slide("vibrance", "Vividness", "Paler or stronger colors. All the way to the left is black and white"),
+        ], v => v.Remove("look"), f => form = f, (v, id) =>
+        {
+            string now = v["look"]!.GetValue<string>();
+            if (id == "look" && now != look && now != "none")
+            {
+                // A look only sets the sliders, so everything can be fine-tuned from there.
+                var how = LightColor.Looks.First(l => l.Id == now).How;
+                foreach (var (name, value) in new[] { ("exposure", how.Exposure), ("contrast", how.Contrast), ("highlights", how.Highlights), ("shadows", how.Shadows), ("warmth", how.Warmth), ("tint", how.Tint), ("vibrance", how.Vibrance) })
+                {
+                    form!.SetNumber(name, value);
+                    v[name] = value;
+                }
+            }
+            else if (id is not ("look" or "preview" or "") && now != "none") form!.SetChoice("look", now = "none");
+            look = now;
+        });
+    }
 
     void Levels()
     {

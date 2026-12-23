@@ -184,11 +184,16 @@ internal static unsafe class StartupHook
         {
             ask.WaitOne();
             var wish = File.ReadAllLines(Path.Combine(Path.GetTempPath(), name + ".txt"));
-            string file = wish[1];
+            string file = wish[^1];
             try
             {
-                if (wish[0] == "drop") Application.Current.Dispatcher.Invoke(() => DropFiles(wish[1..]));
+                if (wish[0] == "settle") Application.Current?.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle); // comes after everything that waits
+                else if (wish[0] == "drop") Application.Current.Dispatcher.Invoke(() => DropFiles(wish[1..]));
                 else Application.Current.Dispatcher.Invoke(() => Draw(file), DispatcherPriority.ContextIdle);
+            }
+            catch (Exception) when (wish[0] == "settle")
+            {
+                // It is closing.
             }
             catch (Exception e)
             {

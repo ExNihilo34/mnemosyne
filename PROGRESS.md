@@ -5,10 +5,10 @@ If you lose context or restart: read this file, check the clock, and continue fr
 ## Status
 
 - Started: Tuesday, December 22, 2026, 11:49 PM Pacific
-- Current version: 2.4.0 (native, C#)
-- Last stable version: 2.4.0
-- Counted runs so far: 5
-- Working on: Run 6 (Light and Color window for photos)
+- Current version: 2.5.0 (native, C#)
+- Last stable version: 2.5.0
+- Counted runs so far: 6
+- Working on: Run 7 (layer masks)
 
 ## Backup of the old version (tested)
 
@@ -76,6 +76,7 @@ Status: ☐ not rebuilt yet, ☑ rebuilt and tested, ◐ rebuilt, partly tested.
 - ☑ Free Transform: resize, turn, stretch, mirror, move (new in 2.3.0)
 
 ### Image
+- ☑ Light and Color, with ready-made looks (new in 2.5.0)
 - ☑ Levels, Curves, Brightness/Contrast, Hue/Saturation, Invert, Desaturate, Posterize, Threshold, Auto Tone
 - ☑ Remove Background
 - ☑ Image Size, Canvas Size, Crop, Rotate, Flip
@@ -145,11 +146,11 @@ How to run them: `scripts\test.ps1 -Window`. The window tests run on a hidden de
 - One-file program without unpacking all content: crashed at start (DirectWriteForwarder.dll, BadImageFormatException) in every variant except `IncludeAllContentForSelfExtract`.
 - Window tests with the real mouse: they fought with the person using the computer. Now they run on a hidden desktop.
 - A Windows "window station" of its own for the tests: WPF shows no windows there. A desktop inside the normal station works.
+- The pretend keyboard didn't wait for the program after a click, so on a busy PC a key could reach a window that was just closing (3 tests stumbled in run 6). It now waits until the program has settled after every action.
 - UI Automation's Expand and Invoke on menus wait 2 seconds each on a hidden desktop. The tests click instead.
 
 ## Next ideas
 
-- Dropping files, closing mid-task (tests), a message when painting on a text layer turns it into pixels
 - Fonts shown in their own face
 - Layer masks, healing brush, reading Photoshop PSD files
 
@@ -239,3 +240,4 @@ Check the system clock before each run and during long ones. At 4:15 AM Pacific,
 
 Finish by 5:00 AM.
 ````
+| 6 | 2.5.0 | 2:16 AM to 2:38 AM | Light and Color window with looks for photos; the line at the bottom says what was done; steadier test robot | Stable: 272 unit tests and 36 window tests pass in one go on a busy PC, 1 skipped |

@@ -24,6 +24,29 @@ public class MenuTests
     }
 
     [UiFact]
+    public void Light_and_color_with_a_look()
+    {
+        using var app = Start();
+        app.Press("Ctrl+Shift+A");
+        app.Choose("field-look", "Warm evening");
+        Assert.Equal("48", app.Text("field-warmth"));
+        app.Set("field-warmth", "60");
+        app.Shot("light-color");
+        app.Set("field-exposure", "150"); // too much
+        app.Press("Enter");
+        app.Find("dialog-ok"); // still open, says what is allowed
+        app.Click("dialog-reset");
+        Assert.Equal("0", app.Text("field-warmth"));
+        app.Set("field-vibrance", "-100");
+        app.Press("Enter");
+        app.WaitStatus("Done: Light and Color");
+        string grey = app.Export().At(300, 200);
+        Assert.Equal((grey[1..3], grey[1..3]), (grey[3..5], grey[5..7]));
+        app.Press("Ctrl+Z");
+        app.WaitStatus("Undid: Light and Color");
+    }
+
+    [UiFact]
     public void Adjustments_show_on_the_picture_and_can_be_cancelled()
     {
         using var app = Start();
@@ -34,7 +57,7 @@ public class MenuTests
         string before = app.Export().At(300, 200);
         foreach (var (menu, id, title) in new[]
         {
-            ("image", "adjust.levels", "levels"), ("image", "adjust.curves", "curves"), ("image", "adjust.brightnessContrast", "brightness"), ("image", "adjust.hueSaturation", "hue"), ("image", "adjust.posterize", "posterize"), ("image", "adjust.threshold", "threshold"),
+            ("image", "adjust.lightColor", "light-color"), ("image", "adjust.levels", "levels"), ("image", "adjust.curves", "curves"), ("image", "adjust.brightnessContrast", "brightness"), ("image", "adjust.hueSaturation", "hue"), ("image", "adjust.posterize", "posterize"), ("image", "adjust.threshold", "threshold"),
             ("image", "image.removeBackground", "remove-background"), ("filter", "filter.blur", "blur"), ("filter", "filter.motionBlur", "motion-blur"), ("filter", "filter.sharpen", "sharpen"), ("filter", "filter.noise", "noise"), ("filter", "filter.pixelate", "mosaic"),
         })
         {

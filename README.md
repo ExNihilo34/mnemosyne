@@ -14,6 +14,7 @@ Mnemosyne is a native Windows program: it opens in under a second and has no web
 - **Free Transform** (Ctrl+T): resize, turn, stretch or mirror a layer or a selected part, with the mouse or exact numbers
 - **Tools**: Move, Marquee, Lasso, Magic Wand, Crop, Eyedropper, Brush, Clone Stamp, Eraser, Gradient, Paint Bucket, Type, Shape, Hand and Zoom
 - **Selections**: painting, filters and adjustments stay inside them. Add with Shift, subtract with Alt, feather, inverse, select the subject.
+- **Light and Color** (Ctrl+Shift+A): brightness, contrast, warmth and more for photos in one window, with ready-made looks
 - **Adjustments** that show on the picture while you change them: Levels, Curves, Brightness/Contrast, Hue/Saturation, Invert, Desaturate, Posterize, Threshold, Auto Tone
 - **Filters**: Gaussian Blur, Motion Blur, Unsharp Mask, Add Noise, Mosaic, Find Edges, Emboss
 - Image Size, Canvas Size, rotate, flip, Remove Background

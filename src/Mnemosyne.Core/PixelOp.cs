@@ -10,7 +10,7 @@ public sealed record PixelOp(string Label, int Pad, bool WholeLayer, Action<Pixe
 {
     public static readonly IReadOnlySet<string> Names = new HashSet<string>
     {
-        "adjust_brightness_contrast", "adjust_hue_saturation", "invert_colors", "desaturate", "adjust_levels", "adjust_curves", "auto_tone",
+        "adjust_light_color", "adjust_brightness_contrast", "adjust_hue_saturation", "invert_colors", "desaturate", "adjust_levels", "adjust_curves", "auto_tone",
         "filter_gaussian_blur", "filter_motion_blur", "filter_sharpen", "filter_add_noise", "filter_pixelate", "filter_find_edges", "filter_emboss",
         "adjust_posterize", "adjust_threshold",
     };
@@ -20,6 +20,8 @@ public sealed record PixelOp(string Label, int Pad, bool WholeLayer, Action<Pixe
         PixelOp Simple(string label, Action<PixelBuffer> run) => new(label, 0, false, run);
         switch (name)
         {
+            case "adjust_light_color":
+                return Simple("Light and Color", new LightColor(a.Num("exposure"), a.Num("contrast"), a.Num("highlights"), a.Num("shadows"), a.Num("warmth"), a.Num("tint"), a.Num("vibrance")).Run);
             case "adjust_brightness_contrast":
                 return Simple("Brightness/Contrast", b => Adjust.BrightnessContrast(b, a.Num("brightness"), a.Num("contrast")));
             case "adjust_hue_saturation":

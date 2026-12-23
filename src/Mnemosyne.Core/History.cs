@@ -20,6 +20,9 @@ public sealed class History
 
     public bool InGroup => group is not null;
     public long MemoryUsed => undoStack.Sum(e => e.Bytes) + redoStack.Sum(e => e.Bytes);
+    /// <summary>How many steps were ever added. Goes up with every change that can be undone.</summary>
+    public long Added { get; private set; }
+
     public string? UndoLabel => undoStack.Count > 0 ? undoStack[^1].Label : null;
     public string? RedoLabel => redoStack.Count > 0 ? redoStack[^1].Label : null;
     public IReadOnlyList<string> Done => undoStack.Select(e => e.Label).ToList();
@@ -57,6 +60,7 @@ public sealed class History
             return;
         }
         undoStack.Add(entry);
+        Added++;
         redoStack.Clear();
         Trim();
         Changed?.Invoke();

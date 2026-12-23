@@ -1496,6 +1496,65 @@
   }
  },
  {
+  "name": "adjust_light_color",
+  "label": "Light and Color",
+  "ai": true,
+  "description": "The best way to improve a photo: brightness, contrast, warmth and vividness in one natural-looking step. Bright parts don't burn out. Use this for requests like warmer, cooler, brighter, darker, more vivid or faded. Every setting goes from -100 to 100, 0 = no change; 15 to 40 is a clear but natural change. Applies to one layer (the active layer unless layer_id is given).",
+  "params": {
+   "type": "object",
+   "properties": {
+    "exposure": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "Darker (-100, a quarter of the light) to brighter (100, four times the light)."
+    },
+    "contrast": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "Flatter (-100) to stronger (100) difference between light and dark."
+    },
+    "highlights": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "Only the bright parts: darker (brings back a pale sky) or brighter."
+    },
+    "shadows": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "Only the dark parts: darker, or brighter (shows what is hidden in the dark)."
+    },
+    "warmth": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "Cooler and bluer (-100) to warmer and more orange (100)."
+    },
+    "tint": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "Greener (-100) to pinker (100). Fixes the color cast of artificial light."
+    },
+    "vibrance": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "Greyer (-100 = black and white) to more vivid (100). Strong colors change less than pale ones."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to change. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
   "name": "adjust_brightness_contrast",
   "label": "Brightness/Contrast",
   "ai": true,

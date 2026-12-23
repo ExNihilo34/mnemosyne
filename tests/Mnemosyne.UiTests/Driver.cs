@@ -149,13 +149,17 @@ public sealed class Driver : IDisposable
         public bool Down(int code) => view.ReadByte(8 + code) != 0;
 
         /// <summary>Asks for "picture" with a file name, or "drop" with the files to drop at the mouse.</summary>
-        public void Ask(params string[] wish)
+        public void Ask(params string[] wish) => Assert.True(Ask(wish, () => false), "no answer to: " + wish[0]);
+
+        public bool Ask(string[] wish, Func<bool> closed)
         {
             string note = Path.Combine(Path.GetTempPath(), Name + ".txt");
             File.WriteAllLines(note, wish);
             ask.Set();
-            Assert.True(done.WaitOne(8000), "no answer to: " + wish[0]);
+            bool answered = false;
+            for (int i = 0; i < 200 && !answered && !closed(); i++) answered = done.WaitOne(100);
             File.Delete(note);
+            return answered;
         }
 
         public void Dispose()
@@ -165,6 +169,16 @@ public sealed class Driver : IDisposable
             view.Dispose();
             map.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Waits until the program has handled everything it got so far, as a person does before the next click.
+    /// Otherwise a key could reach a window that is just closing when the computer is busy.
+    /// </summary>
+    public void Settle()
+    {
+        if (hands is null || Process.HasExited) return;
+        if (!hands.Ask(["settle"], () => Process.HasExited) && !Process.HasExited) throw new TimeoutException("Mnemosyne didn't react for 20 seconds.");
     }
 
     nint KeyWindow()
@@ -340,7 +354,8 @@ public sealed class Driver : IDisposable
             Button(true, right);
             Button(false, right);
         }
-        Thread.Sleep(60);
+        Settle();
+        Thread.Sleep(30);
     }
 
     public void Click(string id, int times = 1) => Click(Find(id), id, times);
@@ -366,7 +381,8 @@ public sealed class Driver : IDisposable
         Check();
         if (Hidden) PostMouse(0x20A, clicks * 120, screen: true);
         else Send(new Input { Type = 0, Mouse = new MouseInput { Flags = 0x800, Data = clicks * 120 } });
-        Thread.Sleep(80);
+        Settle();
+        Thread.Sleep(40);
     }
 
     /// <summary>Where a pixel of the picture is on the real screen.</summary>
@@ -407,7 +423,8 @@ public sealed class Driver : IDisposable
             for (int s = 1; s <= 8; s++) MouseTo(at[i - 1].X + (at[i].X - at[i - 1].X) * s / 8, at[i - 1].Y + (at[i].Y - at[i - 1].Y) * s / 8);
         hold?.Invoke();
         Button(false);
-        Thread.Sleep(80);
+        Settle();
+        Thread.Sleep(40);
     }
 
     // ---------- the keyboard ----------
@@ -461,7 +478,8 @@ public sealed class Driver : IDisposable
             KeyEvent(all[^1], true);
             KeyEvent(all[^1], false);
         });
-        Thread.Sleep(80);
+        Settle();
+        Thread.Sleep(40);
     }
 
     public void Type(string text)
@@ -482,7 +500,8 @@ public sealed class Driver : IDisposable
             }
             Thread.Sleep(4);
         }
-        Thread.Sleep(60);
+        Settle();
+        Thread.Sleep(30);
     }
 
     // ---------- controls ----------
@@ -515,6 +534,9 @@ public sealed class Driver : IDisposable
     public void Set(string id, string text)
     {
         Click(id);
+        // Real keys always arrive after the click before them. Posted ones could overtake it on a busy computer.
+        var box = Find(id);
+        Wait(() => box.Current.HasKeyboardFocus, $"\"{id}\" to get the keyboard");
         Press("Ctrl+A");
         Type(text);
     }

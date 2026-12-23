@@ -457,7 +457,12 @@ public sealed partial class MainWindow : Window, IShell
         if (!Ready()) return null;
         try
         {
-            return await Editor.ExecuteAsync(command, args);
+            string said = message.Text;
+            long steps = Editor.History.Added;
+            var result = await Editor.ExecuteAsync(command, args);
+            // An old message would look as if nothing happened.
+            if (message.Text == said && Editor.History.Added != steps) Status($"Done: {Editor.History.UndoLabel}");
+            return result;
         }
         catch (CommandException e)
         {

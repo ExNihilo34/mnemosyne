@@ -124,8 +124,8 @@ public sealed class Ask : Dialog
 /// <summary>One setting in a form.</summary>
 public abstract record Field(string Id, string Label);
 
-/// <summary>A number you type. With Slide it also gets a slider.</summary>
-public sealed record NumberField(string Id, string Label, double Min, double Max, double Value, double Step = 1, bool Slide = false) : Field(Id, Label);
+/// <summary>A number you type. With Slide it also gets a slider. With a Tip everything fits on one line, and the tip shows under the mouse.</summary>
+public sealed record NumberField(string Id, string Label, double Min, double Max, double Value, double Step = 1, bool Slide = false, string? Tip = null) : Field(Id, Label);
 
 public sealed record CheckField(string Id, string Label, bool Value) : Field(Id, Label);
 
@@ -302,6 +302,14 @@ public sealed class Form : Dialog
                 reset.Add(() => box.Text = Show(f.Value));
                 if (slider is null) return Ui.Column(Ui.Words(f.Label).Margin(0, 0, 0, 4), box);
                 slider.MouseDoubleClick += (_, _) => box.Text = Show(f.Value);
+                if (f.Tip is { } tip)
+                {
+                    var line = Ui.Table("86 * Auto", "Auto", Ui.Words(f.Label).At(0, 0), slider.Margin(0, 0, 10).At(0, 1), box.At(0, 2));
+                    line.Background = Brushes.Transparent; // so the tip also shows between the parts
+                    line.ToolTip = slider.ToolTip = box.ToolTip = tip;
+                    AutomationProperties.SetHelpText(box, tip);
+                    return line;
+                }
                 return Ui.Table("* Auto", "Auto Auto", Ui.Words(f.Label).At(0, 0), box.At(0, 1), slider.Margin(0, 6).At(1, 0, 2));
             }
             case CheckField f:
@@ -379,7 +387,7 @@ public sealed class Info : Dialog
         ("Crop", [("C, then drag", "Choose the area to keep"), ("Shift", "Keep it square"), ("Arrow keys", "Move the frame by 1 pixel (Shift: 10)"), ("Enter or Esc", "Crop or cancel")]),
         ("Selections", [("Ctrl+A", "Select all"), ("Ctrl+D", "Deselect"), ("Ctrl+Shift+I", "Inverse"), ("Shift+F6", "Feather"), ("Shift while selecting", "Add to the selection"), ("Alt while selecting", "Subtract from it")]),
         ("Layers", [("Ctrl+Shift+N", "New layer"), ("Ctrl+J", "Layer via Copy"), ("Ctrl+Shift+J", "Layer via Cut"), ("Ctrl+E", "Merge Down"), ("Ctrl+] / Ctrl+[", "Bring forward / Send backward"), ("Ctrl+Shift+] / [", "Bring to front / Send to back")]),
-        ("Image", [("Ctrl+L", "Levels"), ("Ctrl+M", "Curves"), ("Ctrl+U", "Hue/Saturation"), ("Ctrl+I", "Invert"), ("Ctrl+Shift+U", "Desaturate"), ("Ctrl+Shift+L", "Auto Tone"), ("Ctrl+Alt+I", "Image Size"), ("Ctrl+Alt+C", "Canvas Size")]),
+        ("Image", [("Ctrl+Shift+A", "Light and Color"), ("Ctrl+L", "Levels"), ("Ctrl+M", "Curves"), ("Ctrl+U", "Hue/Saturation"), ("Ctrl+I", "Invert"), ("Ctrl+Shift+U", "Desaturate"), ("Ctrl+Shift+L", "Auto Tone"), ("Ctrl+Alt+I", "Image Size"), ("Ctrl+Alt+C", "Canvas Size")]),
         ("View", [("Ctrl+= / Ctrl+-", "Zoom in / out"), ("Ctrl+0", "Fit on screen"), ("Ctrl+1", "Actual pixels"), ("Space+drag", "Move around"), ("Ctrl+mouse wheel", "Zoom"), ("F11", "Full screen")]),
         ("AI", [("Ctrl+/", "Ask the AI Assistant"), ("Ctrl+K", "AI Settings")]),
         ("Other", [("Ctrl+,", "Preferences"), ("F1", "Getting Started"), ("Ctrl+F1", "This list")]),
@@ -407,6 +415,7 @@ public sealed class Info : Dialog
             ("Start", "File > New, or open a photo (or drag one onto the window)."),
             ("Pick a tool", "on the left. The bar at the top shows its settings and a tip."),
             ("Layers", "(right) keep things separate. Make a new one before trying something, so it's easy to undo or hide."),
+            ("Improve a photo", "with Image > Light and Color, and cut it to size with the Crop tool (C)."),
             ("Select", "an area (Marquee, Lasso or Magic Wand) to change only that part."),
             ("Undo", "anything with Ctrl+Z, or jump back several steps with Edit > Undo History."),
             ("Save", "with Ctrl+S. Choose \"Mnemosyne project (.mnem)\" to keep layers and editable text; PNG or JPG for sharing."),
