@@ -71,13 +71,16 @@ public sealed class StrokeSession
             double dx = x - lastX, dy = y - lastY, length = Math.Sqrt(dx * dx + dy * dy);
             if (length > 0)
             {
-                double at = spacing - carry;
-                while (at <= length)
+                double first = spacing - carry, count = Math.Max(0, Math.Floor((length - first) / spacing) + 1);
+                // Only the part of the way that is near the picture counts, however far away the points are.
+                var (enter, leave) = Near(dx / length, dy / length, length);
+                double to = Math.Min(count - 1, Math.Ceiling((leave - first) / spacing));
+                for (double i = Math.Max(0, Math.Floor((enter - first) / spacing)); i <= to; i++)
                 {
+                    double at = first + i * spacing;
                     dirty = dirty.Union(Dab(lastX + dx * at / length, lastY + dy * at / length));
-                    at += spacing;
                 }
-                carry = length - (at - spacing);
+                carry = length - (first + (count - 1) * spacing);
                 (lastX, lastY) = (x, y);
             }
         }
@@ -87,6 +90,24 @@ public sealed class StrokeSession
             layer.MarkDirty(dirty);
         }
         return dirty;
+    }
+
+    /// <summary>From where to where a straight line from the last point can touch the picture. Nothing = leave before enter.</summary>
+    (double Enter, double Leave) Near(double dirX, double dirY, double length)
+    {
+        double enter = 0, leave = length, reach = radius + 2;
+        foreach (var (from, dir, size) in new[] { (lastX, dirX, px.Width), (lastY, dirY, px.Height) })
+        {
+            double low = -reach - from, high = size + reach - from;
+            if (Math.Abs(dir) < 1e-12)
+            {
+                if (low > 0 || high < 0) return (0, -1);
+                continue;
+            }
+            enter = Math.Max(enter, Math.Min(low / dir, high / dir));
+            leave = Math.Min(leave, Math.Max(low / dir, high / dir));
+        }
+        return leave < enter ? (0, -1) : (enter, leave);
     }
 
     IEnumerable<(int, int)> TilesIn(IntRect r)
@@ -226,8 +247,7 @@ public sealed partial class Editor
 {
     StrokeSession? stroke;
 
-    /// <summary>Starts a stroke that follows the mouse. Finish it with <see cref="EndStroke"/>.</summary>
-    /// <summary>Starts painting. With onNewLayer the paint gets a layer of its own right above this one, in the same undo step.</summary>
+    /// <summary>Starts a stroke that follows the mouse. Finish it with <see cref="EndStroke"/>. With onNewLayer the paint gets a layer of its own right above this one, in the same undo step.</summary>
     public void BeginStroke(Layer layer, StrokeSettings settings, bool onNewLayer = false)
     {
         CancelStroke();

@@ -5,10 +5,10 @@ If you lose context or restart: read this file, check the clock, and continue fr
 ## Status
 
 - Started: Tuesday, December 22, 2026, 11:49 PM Pacific
-- Current version: 2.8.0 (native, C#)
-- Last stable version: 2.8.0
-- Counted runs so far: 9
-- Working on: Run 10 (random-command bug hunt, sliders, font list)
+- Current version: 2.9.0 (native, C#)
+- Last stable version: 2.9.0
+- Counted runs so far: 10
+- Working on: Run 11 (saving a picture copy never loses the layers; random clicks and keys in the real window)
 
 ## Backup of the old version (tested)
 
@@ -51,6 +51,7 @@ Web pages were used as information only.
 
 - .NET support dates: Microsoft's official .NET support policy. .NET 11 is supported until November 14, 2028.
 - Library versions: nuget.org. SkiaSharp 4.159.0, SkiaSharp.HarfBuzz 4.159.0, xUnit 2.9.3, Microsoft.NET.Test.Sdk 18.13.0.
+- Photoshop file layout: Adobe's "Photoshop File Formats Specification", and ImageMagick's `psd.c` for its reversed blend mode names.
 - Claude models and fallback rules: platform.claude.com, "Models overview" and "Server-side fallback requests".
 
 ## Feature checklist (from 1.1.0)
@@ -123,7 +124,7 @@ Status: ☐ not rebuilt yet, ☑ rebuilt and tested, ◐ rebuilt, partly tested.
 
 ## Test results
 
-Version 2.0.0, December 23, 1:30 AM, against the finished `app` build:
+The newest numbers are in the run log below. Version 2.0.0, December 23, 1:30 AM, against the finished `app` build:
 
 - 228 of 228 unit tests: 90 pictures compared with 1.1.0, undo and redo of every command, files, settings, recovery, AI, connector.
 - 21 of 21 window tests with the real program: every tool, every menu command, every dialog, files, problems with files, crash and recovery, AI, no internet, install and uninstall, a 24-megapixel picture.
@@ -150,11 +151,11 @@ How to run them: `scripts\test.ps1 -Window`. The window tests run on a hidden de
 - Window tests with the real mouse: they fought with the person using the computer. Now they run on a hidden desktop.
 - A Windows "window station" of its own for the tests: WPF shows no windows there. A desktop inside the normal station works.
 - The pretend keyboard didn't wait for the program after a click, so on a busy PC a key could reach a window that was just closing (3 tests stumbled in run 6). It now waits until the program has settled after every action.
+- A test robot that answered a Windows question before the question was listening (run 9). It now asks again until the question is gone.
 - UI Automation's Expand and Invoke on menus wait 2 seconds each on a hidden desktop. The tests click instead.
 
 ## Next ideas
 
-- Fonts shown in their own face
 - Adjustment layers; words from Photoshop files as editable text
 
 ## Run log
@@ -166,6 +167,11 @@ How to run them: `scripts\test.ps1 -Window`. The window tests run on a hidden de
 | 3 | 2.2.0 | 1:56 AM to 2:03 AM | Drag layers to reorder them, right-click menus, zoom buttons, movable divider between Layers and AI Assistant, checkerboard in layer pictures | Stable: 231 unit tests and 29 window tests pass in one go, 1 skipped. Main screens also checked at 3440 x 1400 |
 | 4 | 2.3.0 | 2:03 AM to 2:14 AM | Free Transform for layers and selected parts, with the mouse, the keyboard or typed numbers. Big pasted pictures fit | Stable: 251 unit tests and 33 window tests pass in one go, 1 skipped |
 | 5 | 2.4.0 | 2:11 AM to 2:20 AM | Crop frame that can be resized, moved and turned, fixed shapes, straighten without empty corners | Stable: 253 unit tests and 35 window tests pass in one go, 1 skipped |
+| 6 | 2.5.0 | 2:16 AM to 2:38 AM | Light and Color window with looks for photos; the line at the bottom says what was done; steadier test robot | Stable: 272 unit tests and 36 window tests pass in one go on a busy PC, 1 skipped |
+| 7 | 2.6.0 | 2:26 AM to 2:47 AM | Layer masks: hide parts of a layer by painting, from a selection, or with Remove Background; saved in projects | Stable: 297 unit tests and 39 window tests pass in one go, 1 skipped |
+| 8 | 2.7.0 | 2:40 AM to 2:55 AM | Healing Brush (J): spots, wires and small objects disappear; works offline, about 1 to 2 seconds on a 9-megapixel photo | Stable: 306 unit tests and 40 window tests pass in one go, 1 skipped. Very large holes over curved shapes look smeary |
+| 9 | 2.8.0 | 2:48 AM to 3:11 AM | Opens Photoshop files with their layers (checked against files written by ImageMagick, 8 and 16 bits, RLE and ZIP, PSB, gray, CMYK; no file from Photoshop itself was at hand). File > Place as Layer | Stable: 322 unit tests; 40 of 41 window tests passed the first time. "Problems with files" failed because the test robot answered a Windows question before it was listening; robot fixed, that group passed 7 of 7 |
+| 10 | 2.9.0 | 3:03 AM to 3:18 AM | Hundreds of random commands on every test run. They found two real bugs: a stroke to a point extremely far away froze the program, and dragging a selected part out on the right could fail halfway. Two-way sliders fill from 0; the font list shows each font in its own look | Stable: 337 unit tests and 42 window tests pass in one go, 1 skipped |
 
 ## The request, word for word
 
@@ -243,7 +249,3 @@ Check the system clock before each run and during long ones. At 4:15 AM Pacific,
 
 Finish by 5:00 AM.
 ````
-| 6 | 2.5.0 | 2:16 AM to 2:38 AM | Light and Color window with looks for photos; the line at the bottom says what was done; steadier test robot | Stable: 272 unit tests and 36 window tests pass in one go on a busy PC, 1 skipped |
-| 7 | 2.6.0 | 2:26 AM to 2:47 AM | Layer masks: hide parts of a layer by painting, from a selection, or with Remove Background; saved in projects | Stable: 297 unit tests and 39 window tests pass in one go, 1 skipped |
-| 8 | 2.7.0 | 2:40 AM to 2:55 AM | Healing Brush (J): spots, wires and small objects disappear; works offline, about 1 to 2 seconds on a 9-megapixel photo | Stable: 306 unit tests and 40 window tests pass in one go, 1 skipped. Very large holes over curved shapes look smeary |
-| 9 | 2.8.0 | 2:48 AM to 3:11 AM | Opens Photoshop files with their layers (checked against files written by ImageMagick, 8 and 16 bits, RLE and ZIP, PSB, gray, CMYK; no file from Photoshop itself was at hand). File > Place as Layer | Stable: 322 unit tests; 40 of 41 window tests passed the first time. "Problems with files" failed because the test robot answered a Windows question before it was listening; robot fixed, that group passed 7 of 7 |

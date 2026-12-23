@@ -11,6 +11,26 @@ public class ToolTests
     }
 
     [UiFact]
+    public void Fonts_show_what_they_look_like()
+    {
+        using var app = new Driver(size: (1366, 768));
+        app.NewImage(800, 600);
+        app.Press("T");
+        app.OpenChoice("option-font");
+        app.Shot("fonts");
+        app.Press("Esc");
+        app.Choose("option-font", "Georgia");
+        app.ClickImage(100, 100);
+        app.Type("Georgia");
+        app.Press("Ctrl+Enter");
+        app.WaitStatus("Done");
+        app.Shot("font-chosen");
+        app.Press("Ctrl+Shift+A");
+        app.Shot("sliders");
+        app.Press("Esc");
+    }
+
+    [UiFact]
     public void Healing_brush()
     {
         using var app = new Driver(size: (1366, 768));

@@ -28,7 +28,7 @@ public sealed record SliderOption(string Label, double Min, double Max, double S
 
 public sealed record CheckOption(string Label, Func<bool> Get, Action<bool> Set) : Option(Label);
 
-public sealed record ChoiceOption(string Label, IReadOnlyList<(string Id, string Name)> Choices, Func<string> Get, Action<string> Set, double Width = 0) : Option(Label);
+public sealed record ChoiceOption(string Label, IReadOnlyList<(string Id, string Name)> Choices, Func<string> Get, Action<string> Set, double Width = 0, bool Fonts = false) : Option(Label);
 
 public sealed record ButtonOption(string Label, Action Click, bool Primary = false, string? Tip = null) : Option(Label);
 

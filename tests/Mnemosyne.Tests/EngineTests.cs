@@ -7,7 +7,7 @@ namespace Mnemosyne.Tests;
 public class EngineTests
 {
     /// <summary>A picture with two layers, a text layer and a selection.</summary>
-    static Editor Busy()
+    internal static Editor Busy()
     {
         var ed = Support.NewPicture(120, 90);
         ed.Run("draw_gradient", """{"type":"linear","start":[0,0],"end":[120,90],"stops":[{"offset":0,"color":"#204080"},{"offset":1,"color":"#ffcc33"}]}""");
@@ -21,7 +21,7 @@ public class EngineTests
         return ed;
     }
 
-    static string State(Editor ed)
+    internal static string State(Editor ed)
     {
         var d = ed.Doc!;
         var hash = new HashCode();
@@ -66,6 +66,45 @@ public class EngineTests
             ed.Redo();
             Assert.Equal(after, State(ed));
         }
+    }
+
+    [Fact]
+    public void Points_far_outside_the_picture_neither_freeze_nor_change_the_stroke()
+    {
+        var far = Support.NewPicture(200, 100);
+        far.Run("brush_stroke", """{"points":[[-900000,50],[900000,50]],"size":10,"color":"red"}""");
+        Assert.Equal((255, 0, 0, 255), far.Doc!.ActiveLayer.Pixels.Pixel(0, 50));
+        Assert.Equal((255, 0, 0, 255), far.Doc.ActiveLayer.Pixels.Pixel(199, 50));
+        Assert.Equal((255, 255, 255, 255), far.Doc.ActiveLayer.Pixels.Pixel(100, 60));
+        Assert.Contains("1000000", Assert.Throws<CommandException>(() => far.Run("brush_stroke", """{"points":[[0,0],[1e12,5]]}""")).Message);
+    }
+
+    [Fact]
+    public void A_selected_part_can_be_moved_right_out_of_the_picture()
+    {
+        var ed = Support.NewPicture(120, 90);
+        ed.Run("select_rectangle", """{"x":20,"y":60,"width":30,"height":30}""");
+        string before = State(ed);
+        ed.Run("move_layer", """{"dx":200,"dy":0}""");
+        Assert.Equal(0, ed.Doc!.ActiveLayer.Pixels.Pixel(25, 89).A);
+        ed.Undo();
+        Assert.Equal(before, State(ed));
+    }
+
+    [Fact]
+    public void A_step_that_breaks_halfway_is_taken_back()
+    {
+        var ed = Busy();
+        string before = State(ed);
+        int steps = ed.History.Done.Count;
+        Assert.Throws<InvalidOperationException>(() => ed.History.Grouped<int>("Broken", () =>
+        {
+            ed.Run("fill_layer", """{"color":"red"}""");
+            ed.Run("add_layer");
+            throw new InvalidOperationException();
+        }));
+        Assert.Equal(before, State(ed));
+        Assert.Equal(steps, ed.History.Done.Count);
     }
 
     [Fact]

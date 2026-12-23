@@ -98,11 +98,17 @@ public sealed class History
         bool mine = BeginGroup(label);
         try
         {
-            return fn();
-        }
-        finally
-        {
+            var result = fn();
             if (mine) EndGroup();
+            return result;
+        }
+        catch when (mine)
+        {
+            // It broke halfway: take back what was already done, so the picture is as it was.
+            var done = group!;
+            group = null;
+            for (int i = done.Count - 1; i >= 0; i--) done[i].Undo();
+            throw;
         }
     }
 

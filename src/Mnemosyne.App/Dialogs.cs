@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -363,6 +364,44 @@ public sealed class Form : Dialog
             if (box.SelectedValue is string v) changed(v);
         };
         return box;
+    }
+
+    /// <summary>Every font in the list is written in itself; fonts that only have symbols are written in plain letters.</summary>
+    public static void ShowFonts(ComboBox box)
+    {
+        box.DisplayMemberPath = "";
+        var name = new FrameworkElementFactory(typeof(TextBlock));
+        name.SetBinding(TextBlock.TextProperty, new Binding("Value"));
+        name.SetBinding(TextBlock.FontFamilyProperty, new Binding("Key") { Converter = new FontFace() });
+        name.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+        name.SetValue(FrameworkElement.MaxHeightProperty, 22.0); // some fonts have very tall lines
+        box.ItemTemplate = new DataTemplate { VisualTree = name };
+        TextSearch.SetTextPath(box, "Value"); // typing a letter still jumps to it
+        var item = new Style(typeof(ComboBoxItem), (Style)Application.Current.FindResource(typeof(ComboBoxItem)));
+        item.Setters.Add(new Setter(AutomationProperties.NameProperty, new Binding("Value"))); // what screen readers say
+        box.ItemContainerStyle = item;
+        // Hundreds of fonts: only the ones in sight are loaded.
+        box.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(VirtualizingStackPanel)));
+        VirtualizingPanel.SetIsVirtualizing(box, true);
+        VirtualizingPanel.SetVirtualizationMode(box, VirtualizationMode.Recycling);
+        ScrollViewer.SetCanContentScroll(box, true);
+    }
+
+    sealed class FontFace : IValueConverter
+    {
+        static readonly Dictionary<string, FontFamily> known = [];
+
+        public object Convert(object value, Type type, object parameter, System.Globalization.CultureInfo culture)
+        {
+            string name = (string)value;
+            if (known.TryGetValue(name, out var family)) return family;
+            family = new FontFamily(name);
+            // A symbol font would turn its own name into little pictures.
+            bool letters = new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal).TryGetGlyphTypeface(out var face) && !face.Symbol && name.All(c => c == ' ' || face.CharacterToGlyphMap.ContainsKey(c));
+            return known[name] = letters ? family : new FontFamily("Segoe UI");
+        }
+
+        public object ConvertBack(object value, Type type, object parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
     }
 }
 

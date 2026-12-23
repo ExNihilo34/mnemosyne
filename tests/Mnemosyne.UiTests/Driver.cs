@@ -541,11 +541,17 @@ public sealed class Driver : IDisposable
         Type(text);
     }
 
-    public void Choose(string id, string name)
+    public AutomationElement OpenChoice(string id)
     {
         var box = Find(id);
         ((ExpandCollapsePattern)box.GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand();
         Thread.Sleep(150);
+        return box;
+    }
+
+    public void Choose(string id, string name)
+    {
+        var box = OpenChoice(id);
         AutomationElement? item = null;
         Wait(() => (item = box.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)).Cast<AutomationElement>()
             .FirstOrDefault(i => i.Current.Name.Contains(name) || i.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name)) is not null)) is not null, "the choice " + name);

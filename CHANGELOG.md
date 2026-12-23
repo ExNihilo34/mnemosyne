@@ -2,6 +2,14 @@
 
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+## 2.9.0 (2026-12-23)
+- The font list shows every font in its own look.
+- Sliders that go both ways, such as Brightness, are filled from 0 in the middle, so you see at a glance what was changed and in which direction.
+- Fixed: dragging a selected part completely out of the picture on the right could fail halfway and leave a hole.
+- Fixed: a brush stroke to a point extremely far away, for example after a wrong number from an AI, froze the program.
+- Safer: if a step made of several changes breaks halfway, everything it did is taken back.
+- New test: hundreds of random commands with odd settings on every test run. It found the two bugs above; after the fixes, 13,500 random commands ran without a problem.
+
 ## 2.8.0 (2026-12-23)
 - **Opens Photoshop files** (.psd and the large .psb) with their layers: names, opacity, blend modes, masks, groups that are hidden or faded, and layers clipped to the one below (as masks). RGB, grayscale, CMYK, Lab and indexed colors, with 8, 16 or 32 bits per color. No Photoshop needed, and nothing is uploaded.
 - What Mnemosyne has no match for, such as adjustment layers and layer effects, is named in the status line, and a hidden top layer shows how the picture looked in Photoshop. Words come as pictures, not as editable text.

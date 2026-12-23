@@ -69,6 +69,7 @@ public static class Validator
                     throw new CommandException($"\"{path}\" must be a number");
                 if (!double.IsFinite(n)) throw new CommandException($"\"{path}\" must be a number");
                 if (type == "integer") n = Math.Floor(n + 0.5);
+                if (spec["maximum"] is null && spec["type"]!.GetValue<string>() == "number" && Math.Abs(n) > 1_000_000) throw new CommandException($"\"{path}\" must be between -1000000 and 1000000");
                 if (spec["minimum"] is { } min && n < ToDouble(min)) throw new CommandException($"\"{path}\" must be at least {Show(ToDouble(min))}");
                 if (spec["maximum"] is { } max && n > ToDouble(max)) throw new CommandException($"\"{path}\" must be at most {Show(ToDouble(max))}");
                 return JsonValue.Create(n);

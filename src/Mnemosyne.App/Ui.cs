@@ -167,3 +167,35 @@ public static class Icons
         return new Viewbox { Width = size, Height = size, Child = new Canvas { Width = 24, Height = 24, Children = { p } } };
     }
 }
+
+/// <summary>
+/// The colored part of a slider. It starts at the left, or at 0 when the slider goes both ways, so "no change" looks like no change.
+/// </summary>
+public sealed class SliderFill : FrameworkElement
+{
+    const double Thumb = 14, Bar = 4;
+
+    public Brush? Fill { get; set; }
+    public Brush? Mark { get; set; }
+
+    Slider? slider;
+
+    protected override void OnVisualParentChanged(DependencyObject oldParent)
+    {
+        base.OnVisualParentChanged(oldParent);
+        if (slider is not null || TemplatedParent is not Slider s) return;
+        slider = s;
+        s.ValueChanged += (_, _) => InvalidateVisual();
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (slider is not { } s || s.Maximum <= s.Minimum) return;
+        double room = Math.Max(0, ActualWidth - Thumb), middle = ActualHeight / 2;
+        double At(double v) => Thumb / 2 + room * (v - s.Minimum) / (s.Maximum - s.Minimum);
+        bool bothWays = s.Minimum < 0 && s.Maximum > 0;
+        double from = bothWays ? At(0) : 0, to = At(s.Value);
+        dc.DrawRoundedRectangle(Fill, null, new Rect(new Point(Math.Min(from, to), middle - Bar / 2), new Point(Math.Max(from, to), middle + Bar / 2)), Bar / 2, Bar / 2);
+        if (bothWays) dc.DrawRectangle(Mark, null, new Rect(Math.Round(from) - 1, middle - 5, 2, 10));
+    }
+}

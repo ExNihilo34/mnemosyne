@@ -385,6 +385,7 @@ public sealed partial class MainWindow : Window, IShell
                 }).Named(id, o.Label);
                 box.VerticalAlignment = VerticalAlignment.Center;
                 if (o.Width > 0) box.Width = o.Width;
+                if (o.Fonts) Form.ShowFonts(box);
                 return Ui.Line(Ui.Words(o.Label).Margin(0, 0, 6), box).Margin(0, 0, 14);
             }
             case ButtonOption o:

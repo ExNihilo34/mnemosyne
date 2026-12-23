@@ -39,7 +39,7 @@ public sealed class TypeTool : Tool
             var o = Shell.Settings;
             return
             [
-                new ChoiceOption("Font", fonts.Value, () => o.Font, v => { o.Font = v; ChangeStyle(t => t with { Font = v }); }, Width: 160),
+                new ChoiceOption("Font", fonts.Value, () => o.Font, v => { o.Font = v; ChangeStyle(t => t with { Font = v }); }, Width: 160, Fonts: true),
                 new SliderOption("Size", 6, 400, 1, () => o.TextSize, v => { o.TextSize = v; ChangeStyle(t => t with { Size = v }); }, v => $"{v:0} px", Curved: true),
                 new CheckOption("Bold", () => o.Bold, v => { o.Bold = v; ChangeStyle(t => t with { Bold = v }); }),
                 new CheckOption("Italic", () => o.Italic, v => { o.Italic = v; ChangeStyle(t => t with { Italic = v }); }),

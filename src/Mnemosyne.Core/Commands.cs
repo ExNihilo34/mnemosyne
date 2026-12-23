@@ -782,7 +782,7 @@ public sealed partial class Editor
             }, clip: false, bounds: sel.Bounds.Union(place));
             var moved = new Mask(sel.Mask.Width, sel.Mask.Height);
             var r = place.Intersect(D.Bounds);
-            for (int y = r.Y; y < r.Bottom; y++)
+            for (int y = r.Y; y < r.Bottom && !r.IsEmpty; y++) // empty = it was moved right out of the picture
                 Buffer.BlockCopy(sel.Mask.Data, (y - dy) * moved.Width + r.X - dx, moved.Data, y * moved.Width + r.X, r.W);
             SetSelection(Selection.From(moved), "Move");
             return null;
