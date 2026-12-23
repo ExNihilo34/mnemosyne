@@ -8,7 +8,8 @@ Mnemosyne is a native Windows program: it opens in under a second and has no web
 
 ## What it can do
 
-- Open PNG, JPG, WebP, GIF and BMP pictures (or drop them on the window) and save as PNG, JPG or WebP
+- Open PNG, JPG, WebP, GIF and BMP pictures (or drop them on the window), place them as layers, and save as PNG, JPG or WebP
+- **Photoshop files (.psd, .psb)** open with their layers, masks and blend modes. Adjustment layers, layer effects and editable text have no match yet; Mnemosyne tells you when a file has some
 - **Mnemosyne projects (.mnem)** keep layers, editable text, blend modes and opacity. Projects from version 1 open as before.
 - **Layers** with 16 blend modes, opacity, duplicate, merge and flatten. Drag a layer up or down to change what is in front, or right-click it.
 - **Layer masks**: hide parts of a layer by painting on its mask, and bring them back any time
@@ -118,7 +119,7 @@ GitHub runs the quick tests before it builds a setup file, and scans every uploa
 | 0.1 to 0.9 | Foundation, AI, editing tools, selections and filters, text and projects, Claude app link, installer |
 | 1.0, 1.1 | First public release; Levels and Curves |
 | **2.0** | **Rebuilt as a native Windows program: faster, safer, Clone Stamp, live previews** |
-| 2.x (next) | Photoshop (.psd) files |
+| 2.x (next) | Adjustment layers |
 
 ## Licence
 

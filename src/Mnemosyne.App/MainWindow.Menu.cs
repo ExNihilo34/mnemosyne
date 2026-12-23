@@ -75,7 +75,7 @@ public sealed partial class MainWindow
             }
         };
 
-        bar.Items.Add(Top("_File", M("_New...", "file.new", "Ctrl+N"), M("_Open...", "file.open", "Ctrl+O"), recent, M("Restore _Unsaved Work...", "file.restore", "", Needs.KeptWork), Line(), M("_Save", "file.save", "Ctrl+S", img), M("Save _As...", "file.saveAs", "Ctrl+Shift+S", img), Line(), M("E_xit", "file.exit")));
+        bar.Items.Add(Top("_File", M("_New...", "file.new", "Ctrl+N"), M("_Open...", "file.open", "Ctrl+O"), recent, M("_Place as Layer...", "file.place", "", img), M("Restore _Unsaved Work...", "file.restore", "", Needs.KeptWork), Line(), M("_Save", "file.save", "Ctrl+S", img), M("Save _As...", "file.saveAs", "Ctrl+Shift+S", img), Line(), M("E_xit", "file.exit")));
         bar.Items.Add(Top("_Edit", M("_Undo", "edit.undo", "Ctrl+Z", Needs.Undo), M("_Redo", "edit.redo", "Ctrl+Shift+Z", Needs.Redo), M("Undo _History...", "edit.history", "Ctrl+Alt+Z", img), Line(),
             M("Cu_t", "edit.cut", "Ctrl+X", img), M("_Copy", "edit.copy", "Ctrl+C", img), M("_Paste", "edit.paste", "Ctrl+V"), M("Cl_ear", "edit.clear", "Delete", sel), Line(), M("Free _Transform", "edit.transform", "Ctrl+T", img), Line(),
             M("Fill with _Foreground Color", "edit.fillFg", "Alt+Backspace", img), M("Fill with _Background Color", "edit.fillBg", "Ctrl+Backspace", img), Line(), M("Prefere_nces...", "edit.preferences", "Ctrl+,"), M("AI _Settings...", "ai.settings", "Ctrl+K")));
@@ -302,6 +302,7 @@ public sealed partial class MainWindow
         {
             ["file.new"] = NewDialog,
             ["file.open"] = () => _ = OpenDialog(),
+            ["file.place"] = () => _ = OpenDialog(asLayer: true),
             ["file.save"] = () => _ = Save(),
             ["file.saveAs"] = () => _ = Save(askWhere: true),
             ["file.restore"] = RestoreWork,

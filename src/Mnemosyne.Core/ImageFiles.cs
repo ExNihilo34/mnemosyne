@@ -6,7 +6,7 @@ namespace Mnemosyne.Core;
 public static class ImageFiles
 {
     public const long MaxImageBytes = 200L * 1024 * 1024;
-    public static readonly string[] OpenExtensions = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".ico"];
+    public static readonly string[] OpenExtensions = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".ico", ".psd", ".psb"];
 
     /// <summary>Opens a picture. Pictures that are too big are shrunk while reading; shrunk says so.</summary>
     public static Raster Decode(byte[] file, out bool shrunk)
@@ -24,14 +24,20 @@ public static class ImageFiles
         raster = Upright(raster, codec.EncodedOrigin);
         if (ImageDocument.SizeProblem(raster.Width, raster.Height) is not null)
         {
-            double s = Math.Min(ImageDocument.MaxSide / (double)Math.Max(raster.Width, raster.Height), Math.Sqrt(ImageDocument.MaxPixels / ((double)raster.Width * raster.Height)));
-            raster = Resample.Resize(raster, Math.Max(1, (int)(raster.Width * s)), Math.Max(1, (int)(raster.Height * s)));
+            raster = FitLimits(raster);
             shrunk = true;
         }
         return raster;
     }
 
     public static Raster Decode(byte[] file) => Decode(file, out _);
+
+    /// <summary>Makes a picture that is too big for Mnemosyne just small enough.</summary>
+    public static Raster FitLimits(Raster px)
+    {
+        double s = Math.Min(ImageDocument.MaxSide / (double)Math.Max(px.Width, px.Height), Math.Sqrt(ImageDocument.MaxPixels / ((double)px.Width * px.Height)));
+        return Resample.Resize(px, Math.Max(1, (int)(px.Width * s)), Math.Max(1, (int)(px.Height * s)));
+    }
 
     /// <summary>Phones store photos sideways with a note saying how to turn them. This turns them.</summary>
     static Raster Upright(Raster px, SKEncodedOrigin origin)

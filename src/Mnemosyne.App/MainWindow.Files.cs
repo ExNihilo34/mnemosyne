@@ -102,18 +102,24 @@ public sealed partial class MainWindow
         }
     }
 
-    sealed record Opened(ImageDocument? Project, Raster? Picture, bool Shrunk);
+    sealed record Opened(ImageDocument? Project, Raster? Picture, bool Shrunk, PhotoshopFile.Result? Photoshop = null);
 
-    static Opened ReadFile(string path)
+    static Opened ReadFile(string path, bool asLayer)
     {
         var info = new FileInfo(path);
         if (!info.Exists) throw new FileNotFoundException();
         string name = Path.GetFileName(path);
         bool mnem = path.EndsWith(".mnem", StringComparison.OrdinalIgnoreCase);
         if (info.Length == 0) throw new CommandException("the file is empty.");
-        if (info.Length > (mnem ? ProjectFile.MaxProjectBytes : ImageFiles.MaxImageBytes))
-            throw new CommandException($"the file is too big ({info.Length / 1048576} MB). Mnemosyne opens {(mnem ? "projects up to 500" : "pictures up to 200")} MB.");
+        bool big = mnem || Path.GetExtension(path).ToLowerInvariant() is ".psd" or ".psb"; // these hold many layers
+        if (info.Length > (big ? ProjectFile.MaxProjectBytes : ImageFiles.MaxImageBytes))
+            throw new CommandException($"the file is too big ({info.Length / 1048576} MB). Mnemosyne opens {(big ? "projects up to 500" : "pictures up to 200")} MB.");
         var bytes = File.ReadAllBytes(path);
+        if (PhotoshopFile.LooksLikePhotoshop(bytes))
+        {
+            var ps = PhotoshopFile.Read(bytes, name);
+            return new Opened(null, asLayer ? ps.Document.Composite() : null, ps.Shrunk, ps);
+        }
         if (mnem || ProjectFile.LooksLikeProject(bytes)) return new Opened(ProjectFile.Read(bytes, name), null, false);
         var picture = ImageFiles.Decode(bytes, out bool shrunk);
         return new Opened(null, picture, shrunk);
@@ -130,7 +136,7 @@ public sealed partial class MainWindow
         Opened file;
         try
         {
-            file = await WithNote($"Opening {name}...", () => ReadFile(path));
+            file = await WithNote($"Opening {name}...", () => ReadFile(path, asLayer && Editor.Doc is not null));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or CommandException or OutOfMemoryException or ArgumentException or NotSupportedException or System.Text.Json.JsonException or FormatException)
         {
@@ -150,6 +156,16 @@ public sealed partial class MainWindow
             project.Path = path;
             Open(project);
             Status($"Opened {name} ({project.Width} x {project.Height}, {project.Layers.Count} layer{(project.Layers.Count == 1 ? "" : "s")})");
+        }
+        else if (file.Photoshop is { } ps)
+        {
+            // It keeps no place to save to: Mnemosyne writes its own kind of project, never over a Photoshop file.
+            Open(ps.Document);
+            var d = ps.Document;
+            Status($"Opened {name} ({d.Width} x {d.Height}, {d.Layers.Count} layer{(d.Layers.Count == 1 ? "" : "s")})"
+                + (ps.Shrunk ? ". It is bigger than Mnemosyne can edit, so it opened smaller and as one picture. Your original file is unchanged."
+                    : ps.Flat ? ". It has more layers than fit in memory, so it opened as one picture."
+                    : ps.Missing.Count > 0 ? $". Not taken over: {string.Join(", ", ps.Missing)}.{(ps.HasOriginalLook ? " The hidden top layer shows how it looked in Photoshop." : "")}" : ""));
         }
         else
         {
@@ -182,14 +198,16 @@ public sealed partial class MainWindow
         View.Focus();
     }
 
-    async Task OpenDialog()
+    async Task OpenDialog(bool asLayer = false)
     {
+        if (asLayer) FinishWork();
+        string pictures = string.Join(';', ImageFiles.OpenExtensions.Select(x => "*" + x));
         var d = new OpenFileDialog
         {
-            Title = "Open", CheckFileExists = true,
-            Filter = $"Images and Mnemosyne projects|*.mnem;{string.Join(';', ImageFiles.OpenExtensions.Select(x => "*" + x))}|Mnemosyne project|*.mnem|All Files|*.*",
+            Title = asLayer ? "Place as Layer" : "Open", CheckFileExists = true,
+            Filter = asLayer ? $"Pictures|{pictures}" : $"Images and projects|*.mnem;{pictures}|Mnemosyne project|*.mnem|Photoshop file|*.psd;*.psb|All Files|*.*",
         };
-        if (d.ShowDialog(this) == true) await OpenPath(d.FileName);
+        if (d.ShowDialog(this) == true) await OpenPath(d.FileName, asLayer);
     }
 
     async void OnDrop(object sender, DragEventArgs e)

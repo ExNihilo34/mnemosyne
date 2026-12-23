@@ -5,10 +5,10 @@ If you lose context or restart: read this file, check the clock, and continue fr
 ## Status
 
 - Started: Tuesday, December 22, 2026, 11:49 PM Pacific
-- Current version: 2.7.0 (native, C#)
-- Last stable version: 2.7.0
-- Counted runs so far: 8
-- Working on: Run 9 (opening Photoshop files)
+- Current version: 2.8.0 (native, C#)
+- Last stable version: 2.8.0
+- Counted runs so far: 9
+- Working on: Run 10 (random-command bug hunt, sliders, font list)
 
 ## Backup of the old version (tested)
 
@@ -86,6 +86,7 @@ Status: ☐ not rebuilt yet, ☑ rebuilt and tested, ◐ rebuilt, partly tested.
 ### Layers
 - ☑ New, Duplicate, Delete, Via Copy, Via Cut, Arrange, Merge Down, Flatten
 - ☑ Show/hide, thumbnails, rename, 16 blend modes, opacity
+- ☑ Photoshop files (.psd, .psb) open with layers, masks, groups and blend modes; File > Place as Layer (new in 2.8.0)
 - ☑ Healing Brush: paint over a spot or object to make it disappear (new in 2.7.0)
 - ☑ Layer masks: paint, from a selection, turn off, invert, apply, delete, saved in projects (new in 2.6.0)
 
@@ -154,7 +155,7 @@ How to run them: `scripts\test.ps1 -Window`. The window tests run on a hidden de
 ## Next ideas
 
 - Fonts shown in their own face
-- Reading Photoshop PSD files
+- Adjustment layers; words from Photoshop files as editable text
 
 ## Run log
 
@@ -245,3 +246,4 @@ Finish by 5:00 AM.
 | 6 | 2.5.0 | 2:16 AM to 2:38 AM | Light and Color window with looks for photos; the line at the bottom says what was done; steadier test robot | Stable: 272 unit tests and 36 window tests pass in one go on a busy PC, 1 skipped |
 | 7 | 2.6.0 | 2:26 AM to 2:47 AM | Layer masks: hide parts of a layer by painting, from a selection, or with Remove Background; saved in projects | Stable: 297 unit tests and 39 window tests pass in one go, 1 skipped |
 | 8 | 2.7.0 | 2:40 AM to 2:55 AM | Healing Brush (J): spots, wires and small objects disappear; works offline, about 1 to 2 seconds on a 9-megapixel photo | Stable: 306 unit tests and 40 window tests pass in one go, 1 skipped. Very large holes over curved shapes look smeary |
+| 9 | 2.8.0 | 2:48 AM to 3:11 AM | Opens Photoshop files with their layers (checked against files written by ImageMagick, 8 and 16 bits, RLE and ZIP, PSB, gray, CMYK; no file from Photoshop itself was at hand). File > Place as Layer | Stable: 322 unit tests; 40 of 41 window tests passed the first time. "Problems with files" failed because the test robot answered a Windows question before it was listening; robot fixed, that group passed 7 of 7 |

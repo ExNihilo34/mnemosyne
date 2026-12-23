@@ -599,16 +599,23 @@ public sealed class Driver : IDisposable
     /// <summary>Says yes to Windows' question about replacing a file.</summary>
     public void ReplaceFile()
     {
-        AutomationElement? yes = null;
+        AutomationElement? Yes() => Root.FindFirst(TreeScope.Descendants, new OrCondition(new PropertyCondition(AutomationElement.AutomationIdProperty, "CommandButton_6"), new PropertyCondition(AutomationElement.AutomationIdProperty, "6")));
+        Wait(() => Yes() is not null, "the question about replacing the file");
+        // On a busy computer the question can be on the screen before it listens, so ask again until it is gone.
         Wait(() =>
         {
-            yes = Root.FindFirst(TreeScope.Descendants, new OrCondition(new PropertyCondition(AutomationElement.AutomationIdProperty, "CommandButton_6"), new PropertyCondition(AutomationElement.AutomationIdProperty, "6")));
-            return yes is not null;
-        }, "the question about replacing the file");
-        // The button of Windows' own question; 6 means "Yes".
-        nint question = GetAncestor(yes!.Current.NativeWindowHandle, 2);
-        if (question != 0) PostMessage(question, 0x111, 6, 0);
-        else ((InvokePattern)yes.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+            try
+            {
+                if (Yes() is not { } yes) return true;
+                // The button of Windows' own question; 6 means "Yes".
+                nint question = GetAncestor(yes.Current.NativeWindowHandle, 2);
+                if (question != 0) PostMessage(question, 0x111, 6, 0);
+                else ((InvokePattern)yes.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+            }
+            catch (Exception e) when (e is ElementNotAvailableException or InvalidOperationException) { } // it closed just now
+            Thread.Sleep(300);
+            return Yes() is null;
+        }, "the question about replacing the file to close");
         Thread.Sleep(200);
     }
 

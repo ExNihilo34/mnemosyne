@@ -2,6 +2,12 @@
 
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+## 2.8.0 (2026-12-23)
+- **Opens Photoshop files** (.psd and the large .psb) with their layers: names, opacity, blend modes, masks, groups that are hidden or faded, and layers clipped to the one below (as masks). RGB, grayscale, CMYK, Lab and indexed colors, with 8, 16 or 32 bits per color. No Photoshop needed, and nothing is uploaded.
+- What Mnemosyne has no match for, such as adjustment layers and layer effects, is named in the status line, and a hidden top layer shows how the picture looked in Photoshop. Words come as pictures, not as editable text.
+- Your Photoshop file is never changed: Save asks for a new place and suggests a Mnemosyne project.
+- **File > Place as Layer** adds a picture from a file on top of the open one. Until now this only worked by dropping it on the window. A Photoshop file is added as one layer.
+
 ## 2.7.0 (2026-12-23)
 - **Healing Brush** (J): paint over a spot, a wire or a small object and it disappears. Mnemosyne fills the place with matching texture from around it and evens out the light, so no edge is left. Works offline and takes about a second, even in a big photo.
 - The AI Assistant and the Claude app use it for requests like "remove the sign".

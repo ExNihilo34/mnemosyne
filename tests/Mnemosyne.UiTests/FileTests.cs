@@ -10,6 +10,38 @@ public sealed class FileTests : IDisposable
     public void Dispose() => Directory.Delete(folder, true);
 
     [UiFact]
+    public void Photoshop_files()
+    {
+        string original = Path.Combine(folder, "design.psd"), project = Path.Combine(folder, "design.mnem");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "photoshop", "layers-8bit.psd"), original);
+        var before = File.ReadAllBytes(original);
+        using var app = new Driver(size: (1366, 768));
+        app.Press("Ctrl+O");
+        app.FileDialog(original);
+        app.WaitStatus("Opened design.psd (64 x 48, 3 layers)");
+        app.Shot("photoshop");
+        // Ctrl+S must ask for a place, and never write over the Photoshop file.
+        app.Press("Ctrl+S");
+        app.FileDialog(project);
+        app.WaitStatus("Saved design.mnem");
+        Assert.Equal(before, File.ReadAllBytes(original));
+        Assert.StartsWith("{\"format\":\"mnemosyne-project\"", File.ReadAllText(project));
+        var picture = app.Export();
+        Assert.Equal("#336699", picture.At(1, 1));
+        Assert.Equal("#ff0000", picture.At(10, 10));
+        // Into an open picture it comes as one layer.
+        app.NewImage(200, 100);
+        app.Menu("file", "file.place");
+        app.FileDialog(original);
+        app.WaitStatus("Placed design.psd as a new layer");
+        Assert.Equal("#ff0000", app.Export().At(68 + 10, 26 + 10));
+        File.WriteAllBytes(original, before[..500]);
+        app.Press("Ctrl+O");
+        app.FileDialog(original);
+        app.WaitStatus("Couldn't open design.psd");
+    }
+
+    [UiFact]
     public void Save_close_and_open_again()
     {
         string data = Path.Combine(folder, "data"), project = Path.Combine(folder, "My picture.mnem"), jpeg = Path.Combine(folder, "for sharing.jpg");

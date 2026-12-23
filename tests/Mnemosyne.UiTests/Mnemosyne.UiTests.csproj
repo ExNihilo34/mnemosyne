@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Mnemosyne.App\Mnemosyne.App.csproj" />
     <ProjectReference Include="..\Mnemosyne.TestHands\Mnemosyne.TestHands.csproj" />
+    <None Include="..\Mnemosyne.Tests\Fixtures\photoshop\**" LinkBase="photoshop" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="System.IO" />
     <Using Include="Xunit" />
   </ItemGroup>
