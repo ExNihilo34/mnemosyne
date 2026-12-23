@@ -2,6 +2,9 @@
 
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+## 2.13.0 (2026-12-23)
+- Clearer messages: when a file is damaged, or no image generator is running, Mnemosyne says what you can do. Before, a missing image generator was reported as if the program itself had failed.
+
 ## 2.12.0 (2026-12-23)
 - Double-click a slider to put it back: every slider in the adjustment and filter windows, layer opacity, brush opacity, and the size and angle of Free Transform and Crop.
 - The active layer always comes fully into view in the Layers panel, however many layers there are.

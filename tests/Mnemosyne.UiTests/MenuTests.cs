@@ -296,6 +296,7 @@ public class MenuTests
             double Height() => app.Find("layer-list").Current.BoundingRectangle.Height;
             double before = Height();
             var list = app.Find("layer-list").Current.BoundingRectangle;
+            if (app.Find("ai-provider").Current.BoundingRectangle.X > list.Right) return; // on a very wide screen the panels stand side by side, without a divider
             double x = list.X + list.Width / 2, y = app.Find("ai-provider").Current.BoundingRectangle.Y - 7;
             for (int i = 0; i < 12 && Math.Abs(Height() - before) < 1; i++) // find the divider between the two panels
                 app.DragScreen(new System.Windows.Point(x, y - i), new System.Windows.Point(x, y - i - 60));

@@ -67,7 +67,7 @@ public static class ProjectFile
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
-            throw new CommandException("this project file is damaged and could not be read");
+            throw new CommandException("this project file is damaged and could not be read. Open another copy of it if you have one, such as a backup.");
         }
         try
         {
@@ -87,7 +87,7 @@ public static class ProjectFile
         }
         catch (Exception e) when (e is not CommandException)
         {
-            throw new CommandException("this project file is damaged and could not be read");
+            throw new CommandException("this project file is damaged and could not be read. Open another copy of it if you have one, such as a backup.");
         }
     }
 
@@ -103,7 +103,7 @@ public static class ProjectFile
         }
         catch (Exception e) when (e is FormatException or CommandException)
         {
-            throw new CommandException("a layer picture is damaged");
+            throw new CommandException("one of the layers in this project is damaged. Open another copy of the file if you have one, such as a backup.");
         }
         if (px.Width == w && px.Height == h) return px;
         var full = new Raster(w, h);

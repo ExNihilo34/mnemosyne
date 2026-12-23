@@ -475,6 +475,10 @@ public sealed partial class MainWindow : Window, IShell
         {
             Status($"Can't do that: {e.Message.TrimEnd('.')}.", problem: true);
         }
+        catch (AiException e)
+        {
+            Status(e.Message, problem: true); // these say themselves what to do
+        }
         catch (OutOfMemoryException)
         {
             Status("There isn't enough free memory for that. Close other programs, or make the image smaller, and try again.", problem: true);

@@ -25,7 +25,7 @@ public static class PhotoshopFile
 
     public static bool LooksLikePhotoshop(ReadOnlySpan<byte> file) => file.Length > 26 && file[..4].SequenceEqual("8BPS"u8);
 
-    static CommandException Damaged => new("this Photoshop file is damaged and could not be read");
+    static CommandException Damaged => new("this Photoshop file is damaged and could not be read. Open another copy of it, or save it again in Photoshop.");
 
     /// <summary>Walks through the bytes; every step is checked, because the file can come from anywhere.</summary>
     ref struct Reader(ReadOnlySpan<byte> data)

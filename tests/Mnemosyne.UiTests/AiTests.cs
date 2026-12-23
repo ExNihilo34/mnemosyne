@@ -104,6 +104,8 @@ public sealed class AiTests : IDisposable
         app.Shot("dialog-generate");
         app.Click("dialog-generate");
         app.WaitStatus("No image generator answered", 15);
+        Assert.DoesNotContain("went wrong", app.Status);
+        Assert.Contains("AI Settings", app.Status);
         app.Shot("generate-offline");
     }
 

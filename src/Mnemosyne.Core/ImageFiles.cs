@@ -13,14 +13,14 @@ public static class ImageFiles
     {
         shrunk = false;
         using var data = SKData.CreateCopy(file);
-        using var codec = SKCodec.Create(data) ?? throw new CommandException("this file isn't a picture Mnemosyne can read, or it is damaged");
+        using var codec = SKCodec.Create(data) ?? throw new CommandException("this file isn't a picture Mnemosyne can read, or it is damaged. Try another copy, or save it as PNG or JPG in the program it came from.");
         var size = codec.Info;
         if (size.Width < 1 || size.Height < 1) throw new CommandException("this picture is empty");
         if ((long)size.Width * size.Height > 400_000_000) throw new CommandException("this picture is too large to open (more than 400 megapixels)");
         var info = new SKImageInfo(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul, SKColorSpace.CreateSrgb());
         var raster = new Raster(size.Width, size.Height);
         var result = codec.GetPixels(info, raster.Pointer, raster.Stride, SKCodecOptions.Default);
-        if (result is not (SKCodecResult.Success or SKCodecResult.IncompleteInput)) throw new CommandException("this picture is damaged and could not be read");
+        if (result is not (SKCodecResult.Success or SKCodecResult.IncompleteInput)) throw new CommandException("this picture is damaged and could not be read. Try another copy of it.");
         raster = Upright(raster, codec.EncodedOrigin);
         if (ImageDocument.SizeProblem(raster.Width, raster.Height) is not null)
         {

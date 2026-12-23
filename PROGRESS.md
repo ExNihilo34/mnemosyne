@@ -5,9 +5,9 @@ If you lose context or restart: read this file, check the clock, and continue fr
 ## Status
 
 - Started: Tuesday, December 22, 2026, 11:49 PM Pacific
-- Current version: 2.12.0 (native, C#)
-- Last stable version: 2.12.0
-- Counted runs so far: 13
+- Current version: 2.13.0 (native, C#)
+- Last stable version: 2.13.0
+- Counted runs so far: 14
 - Working on: final check (no new features after 4:15 AM)
 
 ## Backup of the old version (tested)
@@ -177,6 +177,7 @@ How to run them: `scripts\test.ps1 -Window`. The window tests run on a hidden de
 | 11 | 2.10.0 | 3:13 AM to 3:30 AM | A project stays a project when a PNG or JPEG copy of it is saved, and closing asks when only a flat picture was saved but not its layers. Before, the layers could be lost without a question | Stable: 338 unit tests. In the first full run 40 of 43 window tests passed, 1 skipped. Two of the others (dropped files, Claude app) expected no question for a picture with two layers; that question is what this version adds, so they now check for it. "Killed while saving" ran out of time on a very busy PC and passed twice alone. All passed when run again on the same build |
 | 12 | 2.11.0 | 3:15 AM to 3:40 AM | Outline and Shadow: live effects around words, shapes and cut-out pictures, with a preview; saved in projects; the AI can use them | Stable: 348 unit tests and 44 window tests pass in one go, 1 skipped |
 | 13 | 2.12.0 | 3:40 AM to 3:53 AM | About 1,500 random clicks, drags, keys and menu commands in the real window: no errors. Fixed: with many layers the active one could be out of view. Double-click puts a slider back | Stable: 348 unit tests and 44 window tests pass in one go, 1 skipped |
+| 14 | 2.13.0 | 3:53 AM to 4:03 AM | Clearer messages: a missing image generator was reported like a crash; damaged files now say what to do. Two window tests now also fit a 3440 wide window | Stable: 348 unit tests and 44 window tests pass in one go, 1 skipped |
 
 ## The request, word for word
 

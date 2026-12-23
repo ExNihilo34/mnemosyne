@@ -80,8 +80,10 @@ public sealed class FileTests : IDisposable
     public void Save_close_and_open_again()
     {
         string data = Path.Combine(folder, "data"), project = Path.Combine(folder, "My picture.mnem"), jpeg = Path.Combine(folder, "for sharing.jpg");
+        double width;
         using (var app = new Driver(data, size: (1366, 768)))
         {
+            width = app.Root.Current.BoundingRectangle.Width;
             app.NewImage(400, 300, "Transparent");
             app.Press("T");
             app.ClickImage(50, 100);
@@ -103,7 +105,7 @@ public sealed class FileTests : IDisposable
         using (var app = new Driver(data, project))
         {
             app.WaitStatus("Opened My picture.mnem");
-            Assert.True((app.Root.Current.BoundingRectangle.Width - 1366) is > -20 and < 20); // the window remembers its size
+            Assert.InRange(app.Root.Current.BoundingRectangle.Width, width - 3, width + 3); // the window remembers its size
             app.Press("T");
             app.ClickImage(80, 110);
             Assert.Equal("Keep me", app.Text("typing-box"));
