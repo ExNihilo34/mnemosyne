@@ -42,6 +42,7 @@ public sealed partial class MainWindow
             m.Click += (_, _) => Do(id);
             if (gesture.Length > 0) keys[Parse(gesture)] = id;
             if (needs != Needs.Nothing) menuNeeds.Add((m, needs));
+            menuItems[id] = m;
             return m;
         }
         const Needs img = Needs.Image, sel = Needs.Selection;
@@ -101,6 +102,37 @@ public sealed partial class MainWindow
     }
 
     readonly List<(MenuItem Item, Needs Needs)> menuNeeds = [];
+    readonly Dictionary<string, MenuItem> menuItems = [];
+
+    /// <summary>Gives something a right-click menu with commands from the menu bar; "-" is a line, and "id=Words" gives a command other words.</summary>
+    void RightClick(FrameworkElement on, params string[] commands)
+    {
+        var menu = on.ContextMenu = new ContextMenu();
+        on.ContextMenuOpening += (_, e) =>
+        {
+            if (Editor.Doc is null || View.Dragging)
+            {
+                e.Handled = true;
+                return;
+            }
+            UpdateMenu();
+            menu.Items.Clear();
+            foreach (string command in commands)
+            {
+                if (command == "-")
+                {
+                    menu.Items.Add(new Separator());
+                    continue;
+                }
+                var parts = command.Split('=');
+                string id = parts[0];
+                var like = menuItems[id];
+                var m = new MenuItem { Header = parts.Length > 1 ? parts[1] : like.Header, InputGestureText = like.InputGestureText, IsEnabled = like.IsEnabled }.Named("right-" + id);
+                m.Click += (_, _) => Do(id);
+                menu.Items.Add(m);
+            }
+        };
+    }
 
     /// <summary>Greys out what can't be used now, and names what Undo and Redo will do.</summary>
     void UpdateMenu()

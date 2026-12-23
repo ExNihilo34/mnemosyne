@@ -54,7 +54,9 @@ public sealed class Driver : IDisposable
         }, "the window to open", 20);
         Root = AutomationElement.FromHandle(Window);
         if (!Hidden) SetWindowPos(Window, -1, 0, 0, 0, 0, 0x13); // stay on top of other windows, without moving
-        if (size is { } s) Resize(s.W, s.H);
+        if (Environment.GetEnvironmentVariable("MNEMOSYNE_TEST_SIZE")?.Split('x') is [var wide, var high]) Resize(int.Parse(wide, CultureInfo.InvariantCulture), int.Parse(high, CultureInfo.InvariantCulture)); // the same tests on another screen size
+        else if (size is { } s) Resize(s.W, s.H);
+        Process.WaitForInputIdle(10000); // on a busy computer the window is there before it listens
         Thread.Sleep(300);
         Front();
     }
@@ -75,7 +77,7 @@ public sealed class Driver : IDisposable
     public void Resize(int w, int h)
     {
         ShowWindow(Window, 1);
-        SetWindowPos(Window, -1, 40, 40, w, h, 0);
+        SetWindowPos(Window, -1, w > 3000 ? 0 : 40, w > 3000 ? 0 : 40, w, h, 0);
         Thread.Sleep(400);
     }
 

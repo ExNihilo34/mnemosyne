@@ -147,7 +147,18 @@ public sealed class LayersPanel : DockPanel
         SetDock(props, Dock.Top);
         Children.Add(head);
         Children.Add(props);
-        Children.Add(new Grid { Children = { list.Margin(6, 0, 6, 6), none } });
+        area = new Grid { Children = { list.Margin(6, 0, 6, 6), none, marker } };
+        Children.Add(area);
+        area.AddHandler(MouseLeftButtonDownEvent, new MouseButtonEventHandler(OnRowDown), handledEventsToo: true);
+        area.MouseMove += OnRowMove;
+        area.MouseLeftButtonUp += (_, _) => EndRowDrag(keep: true);
+        area.LostMouseCapture += (_, _) => EndRowDrag(keep: false);
+        area.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape || !dragging) return;
+            e.Handled = true;
+            EndRowDrag(keep: false);
+        };
         none.VerticalAlignment = VerticalAlignment.Top;
 
         list.SelectionChanged += (_, _) =>
@@ -166,6 +177,81 @@ public sealed class LayersPanel : DockPanel
             else if ((c & Change.Pixels) != 0) timer.Start();
         };
         Refresh();
+    }
+
+    public ListBox Rows => list;
+
+    // ---------- dragging a layer up or down ----------
+
+    readonly Grid area;
+    readonly Border marker = new() { Height = 3, CornerRadius = new CornerRadius(1.5), Background = Ui.Brush("Accent"), VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    (Row Row, Point Start)? pressed;
+    bool dragging;
+    int gap; // the layer goes above the row with this number
+
+    static T? Above<T>(DependencyObject? e) where T : DependencyObject
+    {
+        while (e is not null and not T) e = e is Visual ? VisualTreeHelper.GetParent(e) : LogicalTreeHelper.GetParent(e);
+        return e as T;
+    }
+
+    void OnRowDown(object sender, MouseButtonEventArgs e)
+    {
+        var from = e.OriginalSource as DependencyObject;
+        if (e.ClickCount != 1 || Above<Row>(from) is not { } row || Above<System.Windows.Controls.Primitives.ButtonBase>(from) is not null || Above<TextBox>(from) is not null) return;
+        area.CaptureMouse(); // takes over from the list, which would select every row the mouse passes
+        pressed = (row, e.GetPosition(area));
+    }
+
+    void OnRowMove(object sender, MouseEventArgs e)
+    {
+        if (pressed is not { } p) return;
+        var at = e.GetPosition(area);
+        if (!dragging)
+        {
+            if (Math.Abs(at.Y - p.Start.Y) < 5 || list.Items.Count < 2 || !shell.Ready()) return;
+            dragging = true;
+            p.Row.Opacity = 0.45;
+            area.Cursor = Cursors.SizeNS;
+            marker.Visibility = Visibility.Visible;
+        }
+        if (at.Y < 12) Scroll(-1);
+        else if (at.Y > area.ActualHeight - 18) Scroll(1);
+        var rows = list.Items.Cast<Row>().ToList();
+        double Top(Row r) => r.TranslatePoint(new Point(), area).Y;
+        gap = rows.TakeWhile(r => Top(r) + r.ActualHeight / 2 < at.Y).Count();
+        double y = gap < rows.Count ? Top(rows[gap]) : Top(rows[^1]) + rows[^1].ActualHeight;
+        marker.Margin = new Thickness(8, Math.Clamp(y - 1.5, 0, Math.Max(0, area.ActualHeight - 3)), 8, 0);
+    }
+
+    void Scroll(int lines)
+    {
+        if (VisualTreeHelper.GetChildrenCount(list) == 0 || FindScroller(list) is not { } s) return;
+        s.ScrollToVerticalOffset(s.VerticalOffset + lines * (s.CanContentScroll ? 1 : 12));
+    }
+
+    static ScrollViewer? FindScroller(DependencyObject e)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(e); i++)
+        {
+            var c = VisualTreeHelper.GetChild(e, i);
+            if ((c as ScrollViewer ?? FindScroller(c)) is { } s) return s;
+        }
+        return null;
+    }
+
+    void EndRowDrag(bool keep)
+    {
+        if (pressed is not { } p) return;
+        bool moved = dragging;
+        (pressed, dragging) = (null, false);
+        if (area.IsMouseCaptured) area.ReleaseMouseCapture();
+        marker.Visibility = Visibility.Collapsed;
+        area.Cursor = null;
+        p.Row.Opacity = 1;
+        if (!moved || !keep || shell.Editor.Doc?.FindLayer(p.Row.LayerId) is not { } layer || !shell.Ready()) return;
+        int from = list.Items.IndexOf(p.Row), to = gap > from ? gap - 1 : gap;
+        shell.Editor.MoveInStack(layer, list.Items.Count - 1 - to); // the list shows the top layer first
     }
 
     (Layer Layer, double Opacity)? before;
@@ -253,8 +339,8 @@ public sealed class LayersPanel : DockPanel
         RenderOptions.SetBitmapScalingMode(thumb, BitmapScalingMode.HighQuality);
         var words = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         var badge = new Border { Background = Ui.Brush("Accent"), CornerRadius = new CornerRadius(3), Padding = new Thickness(5, 1, 5, 1), Child = new TextBlock { Text = "T", Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 11 }, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Text layer: click its words with the Type tool to edit" };
-        var holder = Ui.Table("30 50 * Auto", "34", eye.At(), new Border { Child = thumb, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, BorderBrush = Ui.Brush("InputLine"), BorderThickness = new Thickness(1), Background = Brushes.White }.At(0, 1), words.At(0, 2), badge.At(0, 3));
-        var row = new Row { LayerId = id, Eye = eye, Thumb = thumb, Words = words, Badge = badge, Holder = holder, Content = holder, ToolTip = "Double-click the name to rename (F2)" };
+        var holder = Ui.Table("30 50 * Auto", "34", eye.At(), new Border { Child = thumb, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, BorderBrush = Ui.Brush("InputLine"), BorderThickness = new Thickness(1), Background = Ui.Checker }.At(0, 1), words.At(0, 2), badge.At(0, 3));
+        var row = new Row { LayerId = id, Eye = eye, Thumb = thumb, Words = words, Badge = badge, Holder = holder, Content = holder, ToolTip = "Drag to move the layer up or down. Double-click the name to rename it (F2)." };
         row.SetResourceReference(StyleProperty, typeof(ListBoxItem));
         ToolTipService.SetInitialShowDelay(row, 900);
         words.MouseLeftButtonDown += (_, e) =>

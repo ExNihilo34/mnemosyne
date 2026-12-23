@@ -13,6 +13,18 @@ public static class Ui
     public static Brush Brush(string name) => (Brush)Application.Current.FindResource(name);
     public static Style Style(string name) => (Style)Application.Current.FindResource(name);
 
+    /// <summary>Small light squares, the usual sign for "nothing here, you see through it".</summary>
+    public static readonly Brush Checker = MakeChecker();
+
+    static DrawingBrush MakeChecker()
+    {
+        var squares = new GeometryGroup { Children = { new RectangleGeometry(new Rect(0, 0, 4, 4)), new RectangleGeometry(new Rect(4, 4, 4, 4)) } };
+        var drawing = new DrawingGroup { Children = { new GeometryDrawing(Brushes.White, null, new RectangleGeometry(new Rect(0, 0, 8, 8))), new GeometryDrawing(new SolidColorBrush(Color.FromRgb(0xD0, 0xD0, 0xD0)), null, squares) } };
+        var b = new DrawingBrush(drawing) { TileMode = TileMode.Tile, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 8, 8) };
+        b.Freeze();
+        return b;
+    }
+
     public static T At<T>(this T e, int row = 0, int column = 0, int span = 1) where T : UIElement
     {
         Grid.SetRow(e, row);
@@ -138,7 +150,7 @@ public static class Icons
         ["zoom"] = Lines("M10,4 A6,6 0 1 1 9.99,4 Z M14.6,14.6 L20.5,20.5 M10,7.4 V12.6 M7.4,10 H12.6"),
     };
 
-    public static readonly Geometry Plus = Lines("M12,5 V19 M5,12 H19", 2.4), Minus = Lines("M5,12 H19", 2.4), Trash = Lines("M4,6.5 H20 M9,6.5 V4 H15 V6.5 M6,6.5 L7,20.5 H17 L18,6.5 M10,10.5 V16.5 M14,10.5 V16.5", 1.9),
+    public static readonly Geometry Fit = Lines("M4,9 V4 H9 M15,4 H20 V9 M20,15 V20 H15 M9,20 H4 V15"), Plus = Lines("M12,5 V19 M5,12 H19", 2.4), Minus = Lines("M5,12 H19", 2.4), Trash = Lines("M4,6.5 H20 M9,6.5 V4 H15 V6.5 M6,6.5 L7,20.5 H17 L18,6.5 M10,10.5 V16.5 M14,10.5 V16.5", 1.9),
         Copy = Lines("M9,9 H20 V20 H9 Z M15,9 V4 H4 V15 H9", 1.9), Up = Lines("M12,19 V5 M6,11 L12,5 L18,11", 2.2), Down = Lines("M12,5 V19 M6,13 L12,19 L18,13", 2.2),
         Eye = Both(Lines("M2.5,12 C6,6 18,6 21.5,12 C18,18 6,18 2.5,12 Z", 1.8), Solid("M12,9 A3,3 0 1 1 11.99,9 Z")), EyeOff = Lines("M2.5,12 C6,6 18,6 21.5,12 C18,18 6,18 2.5,12 Z M4,20 L20,4", 1.5),
         Refresh = Lines("M19.5,12 A7.5,7.5 0 1 1 16.8,6.2 M17.4,2.6 V7 H13", 2),

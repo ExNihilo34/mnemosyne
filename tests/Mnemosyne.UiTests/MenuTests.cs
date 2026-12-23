@@ -197,4 +197,103 @@ public class MenuTests
         var p = app.Export();
         Assert.Equal((600, 400), (p.Width, p.Height));
     }
+
+    [UiFact]
+    public void Layers_can_be_dragged_and_right_clicked()
+    {
+        using var app = new Driver(size: (1366, 768));
+        app.NewImage(600, 400);
+        app.Press("Ctrl+Shift+N");
+        app.Press("Ctrl+Shift+N");
+        string[] Names() => app.Rows().Select(r => r.Current.Name).ToArray();
+        System.Windows.Point Middle(int row)
+        {
+            var r = app.Rows()[row].Current.BoundingRectangle;
+            return new System.Windows.Point(r.X + r.Width * 0.6, r.Y + r.Height / 2);
+        }
+        Driver.Wait(() => Names().Length == 3, "three layers");
+        Assert.Equal(["Layer 2", "Layer 1", "Background"], Names());
+
+        // The top layer goes below the others.
+        var below = Middle(2);
+        app.DragScreen(Middle(0), new System.Windows.Point(below.X, below.Y + 14));
+        Driver.Wait(() => Names()[2] == "Layer 2", "the layer to move down: " + string.Join(", ", Names()));
+        Assert.Equal(["Layer 1", "Background", "Layer 2"], Names());
+        app.Press("Ctrl+Z");
+        app.WaitStatus("Undid: Arrange Layer");
+        Assert.Equal(["Layer 2", "Layer 1", "Background"], Names());
+
+        // Up again, and a picture of the line that shows where it goes.
+        var top = Middle(0);
+        app.DragHolding(() => app.Shot("layer-dragging"), Middle(2), new System.Windows.Point(top.X, top.Y - 10));
+        Driver.Wait(() => Names()[0] == "Background", "the layer to move up");
+
+        // A little shake is a click, not a drag, and Esc gives up.
+        app.DragScreen(Middle(1), new System.Windows.Point(Middle(1).X + 2, Middle(1).Y + 3));
+        Assert.Equal(["Background", "Layer 2", "Layer 1"], Names());
+        app.DragHolding(() => app.Press("Esc"), Middle(0), Middle(2));
+        Thread.Sleep(150);
+        Assert.Equal(["Background", "Layer 2", "Layer 1"], Names());
+
+        // The right-click menu works on the layer under the mouse.
+        var second = Middle(1);
+        app.ClickAt(second.X, second.Y, right: true);
+        app.Find("right-layer.duplicate");
+        app.Shot("layer-menu");
+        app.Click("right-layer.duplicate");
+        Driver.Wait(() => Names().Contains("Layer 2 copy"), "the copy");
+
+        // So does the one on the picture.
+        app.Press("Ctrl+A");
+        var p = app.OnScreen(300, 200);
+        app.ClickAt(p.X, p.Y, right: true);
+        app.Find("right-select.none");
+        app.Shot("picture-menu");
+        app.Click("right-select.none");
+        app.Press("Ctrl+Z");
+        app.WaitStatus("Undid: Deselect");
+    }
+
+    [UiFact]
+    public void Panel_divider_is_remembered()
+    {
+        string folder = Directory.CreateTempSubdirectory("mnemosyne-divider-").FullName;
+        double height;
+        using (var app = new Driver(folder, size: (1366, 768)))
+        {
+            app.NewImage(600, 400);
+            double Height() => app.Find("layer-list").Current.BoundingRectangle.Height;
+            double before = Height();
+            var list = app.Find("layer-list").Current.BoundingRectangle;
+            double x = list.X + list.Width / 2, y = app.Find("ai-provider").Current.BoundingRectangle.Y - 7;
+            for (int i = 0; i < 12 && Math.Abs(Height() - before) < 1; i++) // find the divider between the two panels
+                app.DragScreen(new System.Windows.Point(x, y - i), new System.Windows.Point(x, y - i - 60));
+            height = Height();
+            Assert.InRange(before - height, 30, 90);
+            app.Shot("divider");
+            app.Close();
+        }
+        using (var app = new Driver(folder, size: (1366, 768)))
+        {
+            app.NewImage(600, 400);
+            Assert.InRange(app.Find("layer-list").Current.BoundingRectangle.Height, height - 3, height + 3);
+        }
+        Directory.Delete(folder, true);
+    }
+
+    [UiFact]
+    public void Zoom_buttons()
+    {
+        using var app = Start((1366, 768));
+        app.Click("zoom-actual");
+        Assert.Equal(1, app.Zoom, 3);
+        app.Click("zoom-in");
+        Assert.True(app.Zoom > 1.2);
+        app.Click("zoom-out");
+        app.Click("zoom-out");
+        Assert.True(app.Zoom < 0.9);
+        app.Shot("zoom-buttons");
+        app.Click("zoom-fit");
+        Assert.True(app.Zoom > 0.9);
+    }
 }

@@ -2,6 +2,13 @@
 
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+## 2.2.0 (2026-12-23)
+- Drag a layer up or down in the Layers panel to change what is in front. A blue line shows where it will go, Esc gives up, and it is one step in Undo.
+- Right-click a layer, or the picture, for a menu with what you can do there.
+- Zoom buttons at the bottom right: smaller, actual size (click the percentage), bigger, and show the whole picture.
+- Drag the line between Layers and AI Assistant to give one of them more room. Mnemosyne remembers it. Layers also starts out a little taller.
+- The small pictures in the Layers panel show see-through parts as a checkerboard instead of white.
+
 ## 2.1.0 (2026-12-23)
 - Painting with the Brush while a text layer is active now goes on a new layer right above it, so the words stay editable. Before, they silently turned into ordinary pixels.
 - When an edit has to turn words into pixels (Invert, Gaussian Blur and the like, on a text layer), Mnemosyne now says so and how to get them back.

@@ -25,6 +25,8 @@ public sealed record AppSettings
     public string[] RecentFiles { get; init; } = [];
     public WindowPlace? WindowBounds { get; init; }
     public double PanelWidth { get; init; } = 300;
+    /// <summary>How much of the height below the colors the Layers panel gets; the AI Assistant gets the rest.</summary>
+    public double LayersShare { get; init; } = 0.55;
     public string? ApiKeyEncrypted { get; init; }
 
     /// <summary>Puts numbers back in their allowed range and replaces anything missing.</summary>
@@ -41,6 +43,7 @@ public sealed record AppSettings
         AutosaveMinutes = Math.Clamp(AutosaveMinutes, 0, 30),
         RecentFiles = RecentFiles?.Where(f => !string.IsNullOrWhiteSpace(f)).Take(10).ToArray() ?? [],
         PanelWidth = double.IsFinite(PanelWidth) ? Math.Clamp(PanelWidth, 260, 620) : 300,
+        LayersShare = double.IsFinite(LayersShare) ? Math.Clamp(LayersShare, 0.15, 0.85) : 0.55,
     };
 }
 

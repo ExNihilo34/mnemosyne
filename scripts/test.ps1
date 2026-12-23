@@ -3,8 +3,9 @@
 #   scripts\test.ps1 -Window    also the ones that use the real program (about two minutes). They run on a hidden desktop
 #                               with a mouse, keyboard and clipboard of their own, so you can go on using the computer.
 #   scripts\test.ps1 -Window -Program app\Mnemosyne.exe     the same, with this copy of the program
+#   scripts\test.ps1 -Window -Size 3440x1400               the same, with a window of this size
 #   scripts\test.ps1 -Window -Pictures <folder>             also saves pictures of the windows there
-param([switch]$Window, [string]$Program, [string]$Pictures)
+param([switch]$Window, [string]$Program, [string]$Pictures, [string]$Size)
 $root = Split-Path -Parent $PSScriptRoot
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:DOTNET_NOLOGO = '1'
@@ -24,6 +25,7 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 $env:MNEMOSYNE_UI_TESTS = '1'
 $env:MNEMOSYNE_HIDDEN = '1'
 $env:MNEMOSYNE_EXE = if ($Program) { (Resolve-Path $Program).Path } else { $null }
+$env:MNEMOSYNE_TEST_SIZE = $Size
 $env:MNEMOSYNE_SHOTS = if ($Pictures) { $Pictures } else { Join-Path $out 'pictures' }
 
 # Groups that run side by side, each on a desktop of its own. "The rest" catches every test that no other group names.
@@ -31,7 +33,8 @@ $groups = [ordered]@{
   Tools1 = 'FullyQualifiedName~ToolTests.Painting|FullyQualifiedName~ToolTests.Fill'
   Tools2 = 'FullyQualifiedName~ToolTests&FullyQualifiedName!~ToolTests.Painting&FullyQualifiedName!~ToolTests.Fill'
   Menus1 = 'FullyQualifiedName~MenuTests.Commands'
-  Menus2 = 'FullyQualifiedName~MenuTests&FullyQualifiedName!~MenuTests.Commands'
+  Menus2 = 'FullyQualifiedName~MenuTests.Layers_panel|FullyQualifiedName~MenuTests.Sizes'
+  Menus3 = 'FullyQualifiedName~MenuTests&FullyQualifiedName!~MenuTests.Commands&FullyQualifiedName!~MenuTests.Layers_panel&FullyQualifiedName!~MenuTests.Sizes'
   Files  = 'FullyQualifiedName~UiTests.FileTests|FullyQualifiedName~ClosingTests.Dropped|FullyQualifiedName~ClosingTests.When'
   Slow   = 'FullyQualifiedName~ClosingTests.Closing|FullyQualifiedName~ClosingTests.Killed|FullyQualifiedName~QuickInput'
   Rest   = 'FullyQualifiedName!~ToolTests&FullyQualifiedName!~MenuTests&FullyQualifiedName!~UiTests.FileTests&FullyQualifiedName!~ClosingTests&FullyQualifiedName!~QuickInput'

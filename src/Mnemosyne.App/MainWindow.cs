@@ -38,6 +38,7 @@ public sealed partial class MainWindow : Window, IShell
     readonly StackPanel optionRow = new() { Orientation = Orientation.Horizontal };
     readonly TextBlock hint = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 14, 0) };
     readonly TextBlock message = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+    readonly StackPanel zoomButtons;
     readonly TextBlock cursorText = Status2("status-cursor"), sizeText = Status2("status-size"), zoomText = Status2("status-zoom");
     readonly Border busyNote;
     readonly TextBlock busyText = Ui.Words("");
@@ -125,6 +126,8 @@ public sealed partial class MainWindow : Window, IShell
         colorPanel = new ColorPanel(this, Palette);
         layersPanel = new LayersPanel(this, Do);
         aiPanel = new AiPanel(this, store, assistant, () => Do("ai.settings"));
+        RightClick(layersPanel.Rows, "layer.rename", "layer.duplicate", "layer.delete", "-", "layer.top", "layer.up", "layer.down", "layer.bottom", "-", "layer.mergeDown", "layer.flatten");
+        RightClick(View, "edit.undo", "-", "edit.cut", "edit.copy", "edit.paste", "-", "select.all=Select _All", "select.none", "select.inverse=_Invert Selection", "select.crop", "layer.viaCopy", "-", "view.fit", "view.actual");
         (colorBox, layersBox, aiBox) = (Box(colorPanel), Box(layersPanel), Box(aiPanel));
 
         sideColumn = new ColumnDefinition { Width = new GridLength(store.Current.PanelWidth), MinWidth = 260 };
@@ -140,7 +143,14 @@ public sealed partial class MainWindow : Window, IShell
         middle.Children.Add(side.At(0, 2));
         middle.Children.Add(splitter.At(0, 2));
 
-        var status = Ui.Table("* Auto", "*", message.Margin(12).Named("status").At(), Ui.Line(cursorText, sizeText, zoomText).Margin(0, 0, 12).At(0, 1));
+        zoomText.Margin = new Thickness(0);
+        zoomButtons = Ui.Line(
+            Ui.IconButton("zoom-out", "Zoom out", "Zoom out (Ctrl+-)", Icons.Minus, () => Do("view.zoomOut"), 11),
+            new Button { Style = Ui.Style("IconBtn"), Width = 52, Content = zoomText }.Named("zoom-actual", "Actual pixels", "How big you see the picture. Click for its actual size (Ctrl+1).").On(() => Do("view.actual")),
+            Ui.IconButton("zoom-in", "Zoom in", "Zoom in (Ctrl+=)", Icons.Plus, () => Do("view.zoomIn"), 11),
+            Ui.IconButton("zoom-fit", "Fit on screen", "Show the whole picture (Ctrl+0)", Icons.Fit, () => Do("view.fit"), 12));
+        foreach (Button b in zoomButtons.Children) (b.Height, b.Focusable) = (21, false);
+        var status = Ui.Table("* Auto", "*", message.Margin(12).Named("status").At(), Ui.Line(cursorText, sizeText, zoomButtons).Margin(0, 0, 8).At(0, 1));
         status.Background = Ui.Brush("Bar");
         AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
         foreach (var t in new[] { cursorText, sizeText, zoomText }) t.Foreground = Ui.Brush("Dim");
@@ -238,7 +248,9 @@ public sealed partial class MainWindow : Window, IShell
         }
         else
         {
-            side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1.15, GridUnitType.Star), MinHeight = 200 });
+            double layers = Math.Clamp(store.Current.LayersShare, 0.15, 0.85);
+            side.RowDefinitions[1].Height = new GridLength(layers, GridUnitType.Star);
+            side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1 - layers, GridUnitType.Star), MinHeight = 200 });
             Grid.SetRowSpan(aiBox, 1);
             aiBox.At(2);
             sideColumn.Width = new GridLength(one);
@@ -248,6 +260,11 @@ public sealed partial class MainWindow : Window, IShell
         side.Children.Add(colorBox.At());
         side.Children.Add(layersBox.At(1));
         side.Children.Add(aiBox);
+        if (now) return;
+        var divider = new GridSplitter { Height = 6, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top, ResizeDirection = GridResizeDirection.Rows, ResizeBehavior = GridResizeBehavior.PreviousAndCurrent, Background = Brushes.Transparent, Focusable = false, Cursor = Cursors.SizeNS, ToolTip = "Drag to give the layers or the assistant more room" }.Named("panel-divider", "Divider between Layers and AI Assistant");
+        ToolTipService.SetInitialShowDelay(divider, 900);
+        divider.DragCompleted += (_, _) => store.Update(s => s with { LayersShare = Math.Round(layersBox.ActualHeight / (layersBox.ActualHeight + aiBox.ActualHeight), 3) });
+        side.Children.Add(divider.At(2));
     }
 
     // ---------- tools and their options ----------
@@ -439,6 +456,7 @@ public sealed partial class MainWindow : Window, IShell
 
     void ShowZoom()
     {
+        zoomButtons.Visibility = Editor.Doc is null ? Visibility.Collapsed : Visibility.Visible;
         if (Editor.Doc is null) zoomText.Text = "";
         else zoomText.Text = $"{Math.Round(View.Zoom * 1000) / 10:0.#}%";
     }

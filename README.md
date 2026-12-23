@@ -2,7 +2,7 @@
 
 A free, AI-first image editor for Windows. Do anything by hand, or just ask.
 
-**Current version: 2.0.0.** What's new and what's in it, in plain words: [RELEASE_NOTES.md](RELEASE_NOTES.md). Every change: [CHANGELOG.md](CHANGELOG.md).
+What's new, in plain words: [RELEASE_NOTES.md](RELEASE_NOTES.md). Every change in every version: [CHANGELOG.md](CHANGELOG.md).
 
 Mnemosyne is a native Windows program: it opens in under a second and has no web browser inside.
 
@@ -10,7 +10,7 @@ Mnemosyne is a native Windows program: it opens in under a second and has no web
 
 - Open PNG, JPG, WebP, GIF and BMP pictures (or drop them on the window) and save as PNG, JPG or WebP
 - **Mnemosyne projects (.mnem)** keep layers, editable text, blend modes and opacity. Projects from version 1 open as before.
-- **Layers** with 16 blend modes, opacity, duplicate, merge, flatten, and changing their order
+- **Layers** with 16 blend modes, opacity, duplicate, merge and flatten. Drag a layer up or down to change what is in front, or right-click it.
 - **Tools**: Move, Marquee, Lasso, Magic Wand, Crop, Eyedropper, Brush, Clone Stamp, Eraser, Gradient, Paint Bucket, Type, Shape, Hand and Zoom
 - **Selections**: painting, filters and adjustments stay inside them. Add with Shift, subtract with Alt, feather, inverse, select the subject.
 - **Adjustments** that show on the picture while you change them: Levels, Curves, Brightness/Contrast, Hue/Saturation, Invert, Desaturate, Posterize, Threshold, Auto Tone
