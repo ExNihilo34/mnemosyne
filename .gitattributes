@@ -1,0 +1,6 @@
+# The same files everywhere, whatever Git is set to on a computer.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.png binary
+*.ico binary
+*.mnem binary

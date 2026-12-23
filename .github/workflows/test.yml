@@ -1,4 +1,5 @@
 # Runs Mnemosyne's automatic checks on every pull request and on main.
+# The tests that use the real window run only on a PC (scripts\test.ps1 -Window).
 name: Tests
 
 on:
@@ -12,19 +13,19 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-dotnet@v6
         with:
-          node-version: 22
-          cache: npm
-      - name: Install
-        run: npm ci
-      - name: Libraries Electron needs on Linux
-        run: sudo apt-get update && sudo apt-get install -y xvfb libgbm1 libnss3 libasound2t64 libgtk-3-0
+          dotnet-version: 11.0.x
       - name: Run the tests
-        run: xvfb-run -a npm test
+        run: dotnet test tests/Mnemosyne.Tests -c Release
+      - name: Check that the window tests still build
+        run: dotnet build tests/Mnemosyne.UiTests -c Release

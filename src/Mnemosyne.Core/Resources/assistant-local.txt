@@ -1,0 +1,1 @@
+Note: you can't see pictures, so view_canvas won't show you the image. Plan coordinates carefully from the image size instead.

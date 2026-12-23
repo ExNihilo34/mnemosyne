@@ -1,0 +1,291 @@
+using SkiaSharp;
+
+namespace Mnemosyne.Core;
+
+public enum StrokeKind { Paint, Erase, Clone }
+
+public sealed record StrokeSettings
+{
+    public StrokeKind Kind { get; init; } = StrokeKind.Paint;
+    public double Size { get; init; } = 20;
+    public double Hardness { get; init; } = 0.8;
+    public double Opacity { get; init; } = 1;
+    public SKColor Color { get; init; } = SKColors.Black;
+    /// <summary>Clone Stamp: where to copy from, measured from the brush.</summary>
+    public int OffsetX { get; init; }
+    public int OffsetY { get; init; }
+}
+
+/// <summary>
+/// One brush, eraser or clone stroke. It paints straight onto the layer as points come in, so what you see
+/// while dragging is exactly what you get. Only the 256 x 256 tiles the brush touches are remembered,
+/// which keeps strokes quick on huge pictures and undo steps small.
+/// </summary>
+public sealed class StrokeSession
+{
+    const int T = 256;
+
+    sealed class Tile
+    {
+        public IntRect Area;
+        public required ushort[] Coverage; // how much paint has built up, 0-65535
+        public required byte[] Before;
+    }
+
+    readonly Layer layer;
+    readonly Raster px;
+    readonly Selection? selection;
+    readonly StrokeSettings s;
+    readonly Dictionary<(int, int), Tile> tiles = [];
+    readonly double radius, spacing;
+    readonly bool crisp;
+    double lastX, lastY, carry;
+    bool started;
+
+    public StrokeSession(Layer layer, Selection? selection, StrokeSettings settings)
+    {
+        this.layer = layer;
+        px = layer.Pixels;
+        this.selection = selection;
+        s = settings;
+        radius = Math.Max(0.5, s.Size / 2);
+        crisp = s.Hardness >= 0.99 || s.Size < 3;
+        spacing = Math.Max(0.5, s.Size * 0.12);
+    }
+
+    public Layer Layer => layer;
+
+    /// <summary>Continues the stroke to a point. Returns the area that changed.</summary>
+    public IntRect Add(double x, double y)
+    {
+        IntRect dirty = default;
+        if (!started)
+        {
+            started = true;
+            (lastX, lastY) = (x, y);
+            dirty = Dab(x, y);
+        }
+        else
+        {
+            double dx = x - lastX, dy = y - lastY, length = Math.Sqrt(dx * dx + dy * dy);
+            if (length > 0)
+            {
+                double at = spacing - carry;
+                while (at <= length)
+                {
+                    dirty = dirty.Union(Dab(lastX + dx * at / length, lastY + dy * at / length));
+                    at += spacing;
+                }
+                carry = length - (at - spacing);
+                (lastX, lastY) = (x, y);
+            }
+        }
+        if (!dirty.IsEmpty)
+        {
+            Compose(dirty);
+            layer.MarkDirty(dirty);
+        }
+        return dirty;
+    }
+
+    IEnumerable<(int, int)> TilesIn(IntRect r)
+    {
+        for (int ty = r.Y / T; ty <= (r.Bottom - 1) / T; ty++)
+            for (int tx = r.X / T; tx <= (r.Right - 1) / T; tx++)
+                yield return (tx, ty);
+    }
+
+    Tile TileAt((int X, int Y) key)
+    {
+        if (tiles.TryGetValue(key, out var tile)) return tile;
+        var area = new IntRect(key.X * T, key.Y * T, T, T).Intersect(px.Bounds());
+        tile = new Tile { Area = area, Coverage = new ushort[area.W * area.H], Before = px.CopyRegion(area) };
+        tiles[key] = tile;
+        return tile;
+    }
+
+    /// <summary>One round touch of the brush.</summary>
+    IntRect Dab(double cx, double cy)
+    {
+        double reach = radius + 1;
+        var box = IntRect.FromEdges((int)Math.Floor(cx - reach), (int)Math.Floor(cy - reach), (int)Math.Ceiling(cx + reach), (int)Math.Ceiling(cy + reach)).Intersect(px.Bounds());
+        if (selection is not null) box = box.Intersect(selection.Bounds);
+        if (box.IsEmpty) return default;
+        double hard = Math.Min(0.99, Math.Max(0, s.Hardness)) * radius, fade = 1 / Math.Max(0.0001, radius - hard);
+        foreach (var key in TilesIn(box))
+        {
+            var tile = TileAt(key);
+            var r = box.Intersect(tile.Area);
+            Par.Rows(r.H, (y0, y1) =>
+            {
+                for (int y = r.Y + y0; y < r.Y + y1; y++)
+                {
+                    double dy = y + 0.5 - cy;
+                    int row = (y - tile.Area.Y) * tile.Area.W - tile.Area.X;
+                    for (int x = r.X; x < r.Right; x++)
+                    {
+                        double dx = x + 0.5 - cx, dist = Math.Sqrt(dx * dx + dy * dy);
+                        double a = crisp ? radius + 0.5 - dist : (radius - dist) * fade;
+                        if (a <= 0) continue;
+                        ref ushort c = ref tile.Coverage[row + x];
+                        if (a >= 1) c = 65535;
+                        else c = (ushort)(c + a * (65535 - c) + 0.5);
+                    }
+                }
+            }, 64);
+        }
+        return box;
+    }
+
+    /// <summary>Works out the layer's pixels in an area again from the remembered ones and the paint so far.</summary>
+    void Compose(IntRect dirty)
+    {
+        double strength = Math.Clamp(s.Opacity, 0, 1) * (s.Kind == StrokeKind.Paint ? s.Color.Alpha / 255.0 : 1) / 65535;
+        int pb = s.Color.Blue, pg = s.Color.Green, pr = s.Color.Red;
+        if (s.Kind == StrokeKind.Clone)
+        {
+            // Copies come from the layer as it was when the stroke began, so the stroke can't copy itself.
+            var from = new IntRect(dirty.X + s.OffsetX, dirty.Y + s.OffsetY, dirty.W, dirty.H).Intersect(px.Bounds());
+            if (from.IsEmpty) return;
+        }
+        foreach (var key in TilesIn(dirty))
+        {
+            if (!tiles.TryGetValue(key, out var tile)) continue;
+            var r = dirty.Intersect(tile.Area);
+            Par.Rows(r.H, (y0, y1) =>
+            {
+                for (int y = r.Y + y0; y < r.Y + y1; y++)
+                {
+                    int row = (y - tile.Area.Y) * tile.Area.W - tile.Area.X;
+                    var dst = px.Data.AsSpan(y * px.Stride, px.Stride);
+                    for (int x = r.X; x < r.Right; x++)
+                    {
+                        int cov = tile.Coverage[row + x];
+                        if (cov == 0) continue;
+                        double a = cov * strength;
+                        if (selection is not null) a *= selection.Mask.Data[y * px.Width + x] / 255.0;
+                        int b = (row + x) * 4, o = x * 4;
+                        double keep = 1 - a;
+                        switch (s.Kind)
+                        {
+                            case StrokeKind.Erase:
+                                for (int c = 0; c < 4; c++) dst[o + c] = (byte)(tile.Before[b + c] * keep + 0.5);
+                                break;
+                            case StrokeKind.Paint:
+                                dst[o] = (byte)(tile.Before[b] * keep + pb * a + 0.5);
+                                dst[o + 1] = (byte)(tile.Before[b + 1] * keep + pg * a + 0.5);
+                                dst[o + 2] = (byte)(tile.Before[b + 2] * keep + pr * a + 0.5);
+                                dst[o + 3] = (byte)(tile.Before[b + 3] * keep + 255 * a + 0.5);
+                                break;
+                            default:
+                            {
+                                uint src = Original(x + s.OffsetX, y + s.OffsetY);
+                                keep = 1 - a * ((src >> 24) / 255.0);
+                                dst[o] = (byte)(tile.Before[b] * keep + (src & 255) * a + 0.5);
+                                dst[o + 1] = (byte)(tile.Before[b + 1] * keep + ((src >> 8) & 255) * a + 0.5);
+                                dst[o + 2] = (byte)(tile.Before[b + 2] * keep + ((src >> 16) & 255) * a + 0.5);
+                                dst[o + 3] = (byte)(tile.Before[b + 3] * keep + (src >> 24) * a + 0.5);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }, 64);
+        }
+    }
+
+    /// <summary>A pixel as it was before the stroke began (0 = outside the picture).</summary>
+    uint Original(int x, int y)
+    {
+        if (x < 0 || y < 0 || x >= px.Width || y >= px.Height) return 0;
+        if (tiles.TryGetValue((x / T, y / T), out var t))
+            return BitConverter.ToUInt32(t.Before, ((y - t.Area.Y) * t.Area.W + x - t.Area.X) * 4);
+        return BitConverter.ToUInt32(px.Data, y * px.Stride + x * 4);
+    }
+
+    /// <summary>The tiles this stroke changed, with their pixels before it.</summary>
+    internal List<(IntRect Area, byte[] Before)> Finish() => tiles.Values.Select(t => (t.Area, t.Before)).ToList();
+
+    /// <summary>Puts everything back as it was.</summary>
+    public IntRect Cancel()
+    {
+        IntRect all = default;
+        foreach (var t in tiles.Values)
+        {
+            px.WriteRegion(t.Area, t.Before);
+            all = all.Union(t.Area);
+        }
+        tiles.Clear();
+        layer.MarkDirty(all);
+        return all;
+    }
+}
+
+public sealed partial class Editor
+{
+    StrokeSession? stroke;
+
+    /// <summary>Starts a stroke that follows the mouse. Finish it with <see cref="EndStroke"/>.</summary>
+    public void BeginStroke(Layer layer, StrokeSettings settings)
+    {
+        CancelStroke();
+        stroke = new StrokeSession(layer, D.Selection, settings);
+    }
+
+    public bool InStroke => stroke is not null;
+
+    public void AddToStroke(double x, double y)
+    {
+        if (stroke is null) return;
+        var dirty = stroke.Add(x, y);
+        if (dirty.IsEmpty) return;
+        Notify(Change.Pixels, dirty);
+        Flush();
+    }
+
+    public void CancelStroke()
+    {
+        if (stroke is null) return;
+        var area = stroke.Cancel();
+        stroke = null;
+        Notify(Change.Pixels, area);
+        Flush();
+    }
+
+    /// <summary>Finishes the stroke and records it as one undo step.</summary>
+    public void EndStroke(string label)
+    {
+        if (stroke is not { } session) return;
+        stroke = null;
+        CommitStroke(session, label);
+        Flush();
+    }
+
+    void CommitStroke(StrokeSession session, string label)
+    {
+        var layer = session.Layer;
+        var parts = new List<(IntRect Box, byte[] Before, byte[] After)>();
+        foreach (var (area, before) in session.Finish())
+        {
+            var box = ChangedBox(layer.Pixels, before, area);
+            if (!box.IsEmpty) parts.Add((box, CropBytes(before, area, box), layer.Pixels.CopyRegion(box)));
+        }
+        if (parts.Count == 0) return;
+        var text = layer.Text;
+        layer.Text = null;
+        var change = text is null ? Change.None : Change.Layers;
+        void Apply(bool after, TextSettings? t)
+        {
+            foreach (var p in parts)
+            {
+                layer.Pixels.WriteRegion(p.Box, after ? p.After : p.Before);
+                Touch(layer, p.Box);
+            }
+            layer.Text = t;
+            Notify(change);
+        }
+        foreach (var p in parts) Edited(Change.Pixels, p.Box);
+        Notify(change);
+        History.Record(new HistoryEntry(label, () => Apply(false, text), () => Apply(true, null), parts.Sum(p => p.Box.Area * 8)));
+    }
+}

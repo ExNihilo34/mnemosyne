@@ -1,7 +1,22 @@
-node_modules/
-dist/
+# Made by building or testing
+bin/
+obj/
+.packages/
+app/
 out/
+dist/
+TestResults/
 *.log
+*.binlog
+
+# Old versions, kept on this computer only
+backups/
+old/
+node_modules/
+
+# Editors and Windows
+.vs/
+*.user
 .DS_Store
 Thumbs.db
 

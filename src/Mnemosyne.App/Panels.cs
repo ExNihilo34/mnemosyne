@@ -1,0 +1,498 @@
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Mnemosyne.Core;
+using Mnemosyne.Core.Services;
+using SkiaSharp;
+
+namespace Mnemosyne.App;
+
+/// <summary>The two color squares.</summary>
+public sealed class ColorPanel : Border
+{
+    readonly Button front, back;
+    readonly TextBlock code = Ui.Words("", "Help");
+
+    public ColorPanel(Window owner, Palette palette)
+    {
+        Button Swatch(string id, string name, Action click) => new Button
+        {
+            Width = 34, Height = 34, Template = SwatchLook(), FocusVisualStyle = Ui.Style("FocusRing"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+        }.Named(id, name, name + " (click to change)").On(click);
+
+        front = Swatch("swatch-fg", "Foreground color", () =>
+        {
+            if (ColorDialog.Pick(owner, "Foreground color", palette.Foreground) is { } c) palette.Set(foreground: c);
+        });
+        back = Swatch("swatch-bg", "Background color", () =>
+        {
+            if (ColorDialog.Pick(owner, "Background color", palette.Background) is { } c) palette.Set(background: c);
+        }).Margin(20, 14);
+        var squares = new Grid { Width = 58, Height = 50, Children = { back, front } };
+        var swap = Ui.IconButton("swap-colors", "Swap the two colors", "Swap the two colors (X)", Icons.Swap, palette.Swap, 15);
+        var words = Ui.Column(code, Ui.Words("X swaps, D resets", "Help"));
+        words.VerticalAlignment = VerticalAlignment.Center;
+        Child = Ui.Column(Ui.Words("COLOR", "PanelTitle").Margin(0, 0, 0, 8), Ui.Line(squares, swap.Margin(6), words.Margin(8)));
+        Padding = new Thickness(12, 10, 12, 10);
+        palette.Changed += () => Show(palette);
+        Show(palette);
+    }
+
+    static ControlTemplate SwatchLook()
+    {
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(BorderBrushProperty, Brushes.White);
+        border.SetValue(BorderThicknessProperty, new Thickness(2));
+        border.SetValue(CornerRadiusProperty, new CornerRadius(4));
+        border.SetValue(BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        var edge = new FrameworkElementFactory(typeof(Border));
+        edge.SetValue(BorderBrushProperty, Brushes.Black);
+        edge.SetValue(BorderThicknessProperty, new Thickness(1));
+        edge.SetValue(CornerRadiusProperty, new CornerRadius(5));
+        edge.AppendChild(border);
+        return new ControlTemplate(typeof(Button)) { VisualTree = edge };
+    }
+
+    void Show(Palette p)
+    {
+        static Brush Of(string c)
+        {
+            var k = CssColor.Parse(c);
+            return new SolidColorBrush(Color.FromRgb(k.Red, k.Green, k.Blue));
+        }
+        (front.Background, back.Background) = (Of(p.Foreground), Of(p.Background));
+        code.Text = p.Foreground;
+        AutomationProperties.SetHelpText(front, p.Foreground);
+        AutomationProperties.SetHelpText(back, p.Background);
+    }
+}
+
+/// <summary>The layer list, with the top layer first.</summary>
+public sealed class LayersPanel : DockPanel
+{
+    readonly IShell shell;
+    readonly ListBox list = new ListBox().Named("layer-list", "Layers");
+    readonly TextBlock none = Ui.Words("No image open.", "Help").Margin(12, 6);
+    readonly ComboBox blend;
+    readonly Slider opacity;
+    readonly TextBox percent;
+    readonly List<Button> actions;
+    readonly DispatcherTimer timer;
+    bool filling;
+
+    sealed class Row : ListBoxItem
+    {
+        public required string LayerId { get; init; }
+        public required Button Eye { get; init; }
+        public required Image Thumb { get; init; }
+        public required TextBlock Words { get; init; }
+        public required Border Badge { get; init; }
+        public required Grid Holder { get; init; }
+        public int Version = -1;
+        public bool Shown = true;
+    }
+
+    public LayersPanel(IShell shell, Action<string> act)
+    {
+        this.shell = shell;
+        actions =
+        [
+            Ui.IconButton("layer-add", "New layer", "New layer (Ctrl+Shift+N)", Icons.Plus, () => act("layer.new")),
+            Ui.IconButton("layer-duplicate", "Duplicate layer", "Duplicate layer", Icons.Copy, () => act("layer.duplicate")),
+            Ui.IconButton("layer-up", "Bring forward", "Bring forward (Ctrl+])", Icons.Up, () => act("layer.up")),
+            Ui.IconButton("layer-down", "Send backward", "Send backward (Ctrl+[)", Icons.Down, () => act("layer.down")),
+            Ui.IconButton("layer-delete", "Delete layer", "Delete layer", Icons.Trash, () => act("layer.delete")),
+        ];
+        var head = Ui.Table("* Auto", "Auto", Ui.Words("LAYERS", "PanelTitle").At(), Ui.Line([.. actions]).At(0, 1)).Margin(12, 8, 8, 6);
+
+        blend = Form.Choice(BlendModes.All.Select(m => (m.Id, m.Name)), "normal", v =>
+        {
+            if (!filling && Active is { } l && v != l.BlendMode) _ = shell.Run("set_layer_blend_mode", new JsonObject { ["layer_id"] = l.Id, ["blend_mode"] = v });
+        }).Named("layer-blend", "Blend mode", "Blend mode: how the active layer mixes with the layers below");
+        opacity = new Slider { Maximum = 100, SmallChange = 1, LargeChange = 10, MinWidth = 60 }.Named("layer-opacity-slider", "Opacity", "Opacity of the active layer");
+        percent = new TextBox { Width = 44, TextAlignment = TextAlignment.Right }.Named("layer-opacity", "Opacity in percent", "Opacity of the active layer, in percent");
+        // The picture follows the slider at once; the step in Undo is made when you let go.
+        opacity.ValueChanged += (_, _) =>
+        {
+            if (filling || Active is not { } l) return;
+            percent.Text = $"{opacity.Value:0}";
+            if (Mouse.LeftButton == MouseButtonState.Pressed && opacity.IsMouseCaptureWithin)
+            {
+                before ??= (l, l.Opacity);
+                if (shell.Editor.Busy) return;
+                l.Opacity = opacity.Value / 100;
+                shell.View.Redraw();
+            }
+            else SetOpacity(opacity.Value);
+        };
+        opacity.AddHandler(System.Windows.Controls.Primitives.Thumb.DragCompletedEvent, new System.Windows.Controls.Primitives.DragCompletedEventHandler((_, _) => EndDrag()));
+        opacity.PreviewMouseLeftButtonUp += (_, _) => opacity.Dispatcher.BeginInvoke(EndDrag);
+        percent.LostKeyboardFocus += (_, _) => TypedOpacity();
+        percent.GotKeyboardFocus += (_, _) => percent.SelectAll();
+        percent.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            TypedOpacity();
+            shell.View.Focus();
+            e.Handled = true;
+        };
+        var props = Ui.Column(blend, Ui.Table("Auto * Auto Auto", "Auto", Ui.Words("Opacity").At(), opacity.Margin(8, 0, 8).At(0, 1), percent.At(0, 2), Ui.Words("%").Margin(4).At(0, 3)).Margin(0, 6)).Margin(12, 0, 12, 6);
+
+        SetDock(head, Dock.Top);
+        SetDock(props, Dock.Top);
+        Children.Add(head);
+        Children.Add(props);
+        Children.Add(new Grid { Children = { list.Margin(6, 0, 6, 6), none } });
+        none.VerticalAlignment = VerticalAlignment.Top;
+
+        list.SelectionChanged += (_, _) =>
+        {
+            if (!filling && list.SelectedItem is Row r && r.LayerId != shell.Editor.Doc?.ActiveLayerId) _ = shell.Run("select_layer", new JsonObject { ["layer_id"] = r.LayerId });
+        };
+        list.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.F2 && list.SelectedItem is Row r) Rename(r);
+        };
+        timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(120) };
+        timer.Tick += (_, _) => Refresh();
+        shell.Editor.Changed += (c, _) =>
+        {
+            if ((c & (Change.Layers | Change.Document)) != 0) Refresh();
+            else if ((c & Change.Pixels) != 0) timer.Start();
+        };
+        Refresh();
+    }
+
+    (Layer Layer, double Opacity)? before;
+
+    Layer? Active => shell.Editor.Doc?.ActiveLayer;
+
+    void EndDrag()
+    {
+        if (before is not { } b) return;
+        before = null;
+        double wanted = b.Layer.Opacity * 100;
+        b.Layer.Opacity = b.Opacity; // the command records the change from here
+        SetOpacity(wanted);
+    }
+
+    void SetOpacity(double value)
+    {
+        if (Active is { } l && Math.Abs(l.Opacity * 100 - value) > 0.01) _ = shell.Run("set_layer_opacity", new JsonObject { ["layer_id"] = l.Id, ["opacity"] = Math.Round(value) / 100 });
+    }
+
+    void TypedOpacity()
+    {
+        if (Active is not { } l) return;
+        if (double.TryParse(percent.Text.Trim().TrimEnd('%'), out double v)) SetOpacity(Math.Clamp(v, 0, 100));
+        percent.Text = $"{l.Opacity * 100:0}";
+    }
+
+    void Refresh()
+    {
+        if (shell.Editor.Busy)
+        {
+            timer.Start(); // the layers are half changed; look again in a moment
+            return;
+        }
+        timer.Stop();
+        filling = true;
+        var d = shell.Editor.Doc;
+        none.Visibility = d is null ? Visibility.Visible : Visibility.Collapsed;
+        blend.IsEnabled = opacity.IsEnabled = percent.IsEnabled = d is not null;
+        foreach (var b in actions) b.IsEnabled = d is not null;
+        if (d is null)
+        {
+            list.Items.Clear();
+            (opacity.Value, percent.Text) = (100, "100");
+        }
+        else
+        {
+            var active = d.ActiveLayer;
+            blend.SelectedValue = active.BlendMode;
+            if (before is null)
+            {
+                opacity.Value = active.Opacity * 100;
+                if (!percent.IsKeyboardFocused) percent.Text = $"{active.Opacity * 100:0}";
+            }
+            bool one = d.Layers.Count == 1;
+            actions[2].IsEnabled = active != d.Layers[^1];
+            actions[3].IsEnabled = active != d.Layers[0];
+            actions[4].IsEnabled = !one;
+            var rows = list.Items.Cast<Row>().ToDictionary(r => r.LayerId);
+            bool same = list.Items.Count == d.Layers.Count && !list.Items.Cast<Row>().Where((r, i) => r.LayerId != d.Layers[d.Layers.Count - 1 - i].Id).Any();
+            if (!same)
+            {
+                list.Items.Clear();
+                foreach (var l in Enumerable.Reverse(d.Layers)) list.Items.Add(rows.TryGetValue(l.Id, out var r) ? r : MakeRow(l));
+            }
+            foreach (Row r in list.Items) Update(r, d, d.FindLayer(r.LayerId)!);
+            if (list.SelectedItem is not Row s || s.LayerId != active.Id)
+            {
+                list.SelectedItem = list.Items.Cast<Row>().First(r => r.LayerId == active.Id);
+                list.ScrollIntoView(list.SelectedItem);
+            }
+        }
+        filling = false;
+    }
+
+    Row MakeRow(Layer layer)
+    {
+        string id = layer.Id;
+        var eye = new Button { Style = Ui.Style("IconBtn"), Focusable = false }.Named("eye-" + id);
+        eye.On(() =>
+        {
+            if (shell.Editor.Doc?.FindLayer(id) is { } l) _ = shell.Run("set_layer_visibility", new JsonObject { ["layer_id"] = id, ["visible"] = !l.Visible });
+        });
+        var thumb = new Image { Stretch = Stretch.Uniform, Width = 40, Height = 30 };
+        RenderOptions.SetBitmapScalingMode(thumb, BitmapScalingMode.HighQuality);
+        var words = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        var badge = new Border { Background = Ui.Brush("Accent"), CornerRadius = new CornerRadius(3), Padding = new Thickness(5, 1, 5, 1), Child = new TextBlock { Text = "T", Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 11 }, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Text layer: click its words with the Type tool to edit" };
+        var holder = Ui.Table("30 50 * Auto", "34", eye.At(), new Border { Child = thumb, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, BorderBrush = Ui.Brush("InputLine"), BorderThickness = new Thickness(1), Background = Brushes.White }.At(0, 1), words.At(0, 2), badge.At(0, 3));
+        var row = new Row { LayerId = id, Eye = eye, Thumb = thumb, Words = words, Badge = badge, Holder = holder, Content = holder, ToolTip = "Double-click the name to rename (F2)" };
+        row.SetResourceReference(StyleProperty, typeof(ListBoxItem));
+        ToolTipService.SetInitialShowDelay(row, 900);
+        words.MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ClickCount != 2) return;
+            e.Handled = true;
+            Rename(row);
+        };
+        return row;
+    }
+
+    void Update(Row r, ImageDocument d, Layer l)
+    {
+        r.Words.Text = l.Name;
+        r.Words.Foreground = Ui.Brush(l.Visible ? "Text" : "Off");
+        r.Badge.Visibility = l.Text is null ? Visibility.Collapsed : Visibility.Visible;
+        AutomationProperties.SetName(r, l.Name + (l.Visible ? "" : " (hidden)"));
+        if (r.Eye.Content is null || r.Shown != l.Visible)
+        {
+            r.Eye.Content = Icons.Draw(l.Visible ? Icons.Eye : Icons.EyeOff, 17);
+            r.Eye.Opacity = l.Visible ? 1 : 0.6;
+            r.Eye.Named("eye-" + l.Id, (l.Visible ? "Hide " : "Show ") + l.Name, l.Visible ? "Hide layer" : "Show layer");
+            r.Shown = l.Visible;
+        }
+        if (r.Version == l.Version) return;
+        r.Version = l.Version;
+        double s = Math.Min(80.0 / d.Width, 60.0 / d.Height);
+        int w = Math.Max(1, (int)Math.Round(d.Width * s)), h = Math.Max(1, (int)Math.Round(d.Height * s));
+        int level = s >= 1 ? 0 : Math.Max(0, (int)Math.Floor(Math.Log2(1 / s)));
+        var from = l.Mip(level);
+        var small = new Raster(w, h);
+        using (var image = from.AsImage())
+        using (var surface = small.OpenSurface())
+            surface.Canvas.DrawImage(image, new SKRect(0, 0, from.Width, from.Height), new SKRect(0, 0, w, h), new SKSamplingOptions(SKFilterMode.Linear), null);
+        GC.KeepAlive(from);
+        r.Thumb.Source = PictureClipboard.ToBitmap(small);
+        (r.Thumb.Width, r.Thumb.Height) = (Math.Max(4, w / 2.0), Math.Max(4, h / 2.0));
+    }
+
+    public void RenameActive()
+    {
+        if (list.SelectedItem is Row r) Rename(r);
+    }
+
+    void Rename(Row row)
+    {
+        if (shell.Editor.Doc?.FindLayer(row.LayerId) is not { } layer) return;
+        var box = new TextBox { Text = layer.Name, MaxLength = 80, Padding = new Thickness(3, 1, 3, 1) }.Named("layer-rename", "Layer name").At(0, 2);
+        row.Words.Visibility = Visibility.Collapsed;
+        row.Holder.Children.Add(box);
+        bool done = false;
+        void Finish(bool keep)
+        {
+            if (done) return;
+            done = true;
+            row.Holder.Children.Remove(box);
+            row.Words.Visibility = Visibility.Visible;
+            string name = box.Text.Trim();
+            if (keep && name.Length > 0 && name != layer.Name) _ = shell.Run("rename_layer", new JsonObject { ["layer_id"] = layer.Id, ["name"] = name });
+        }
+        box.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key is not (Key.Enter or Key.Escape)) return;
+            e.Handled = true;
+            Finish(e.Key == Key.Enter);
+            row.Focus();
+        };
+        box.LostKeyboardFocus += (_, _) => Finish(true);
+        box.Dispatcher.BeginInvoke(() =>
+        {
+            box.Focus();
+            box.SelectAll();
+        }, DispatcherPriority.Input);
+    }
+}
+
+/// <summary>The chat with the AI.</summary>
+public sealed class AiPanel : DockPanel
+{
+    readonly IShell shell;
+    readonly SettingsStore store;
+    readonly Assistant assistant;
+    readonly Action openSettings;
+    readonly StackPanel log = new();
+    readonly ScrollViewer scroll;
+    readonly TextBox input;
+    readonly TextBlock state = Ui.Words("", "Help");
+    readonly Button send, stop;
+    readonly ComboBox provider;
+    bool startOver;
+
+    public AiPanel(IShell shell, SettingsStore store, Assistant assistant, Action openSettings)
+    {
+        (this.shell, this.store, this.assistant, this.openSettings) = (shell, store, assistant, openSettings);
+        provider = Form.Choice([("claude", "Claude"), ("local", "Local AI")], store.Current.AiProvider, v =>
+        {
+            store.Update(s => s with { AiProvider = v });
+            ShowReadiness();
+        }).Named("ai-provider", "Which AI to use", "Which AI to use");
+        var head = Ui.Table("* Auto", "Auto", Ui.Words("AI ASSISTANT", "PanelTitle").At(),
+            Ui.Line(provider, Ui.IconButton("ai-new-chat", "New chat", "New chat (forget this conversation)", Icons.Refresh, NewChat, 15).Margin(4), Ui.IconButton("ai-settings", "AI Settings", "AI Settings (Ctrl+K)", Icons.Gear, openSettings, 16)).At(0, 1)).Margin(12, 8, 8, 6);
+        scroll = new ScrollViewer { Content = log, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(12, 0, 8, 0), Focusable = false }.Named("ai-log", "Conversation");
+        AutomationProperties.SetLiveSetting(log, AutomationLiveSetting.Polite);
+        input = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 62, VerticalContentAlignment = VerticalAlignment.Top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxLength = 20000, Tag = "Ask me to draw or change something, e.g. \"draw a sunset over the sea\"" }.Named("ai-input", "Ask the AI");
+        input.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
+            e.Handled = true;
+            Send();
+        };
+        send = new Button { Content = "Send", Style = Ui.Style("Primary") }.Named("ai-send", tip: "Send (Enter). Shift+Enter starts a new line.").On(Send);
+        stop = new Button { Content = "Stop", Visibility = Visibility.Collapsed }.Named("ai-stop").On(assistant.Stop);
+        var form = Ui.Column(input, Ui.Table("* Auto", "Auto", state.At(), Ui.Line(stop, send).At(0, 1)).Margin(0, 8)).Margin(12, 8, 12, 12);
+        SetDock(head, Dock.Top);
+        SetDock(form, Dock.Bottom);
+        Children.Add(head);
+        Children.Add(form);
+        Children.Add(scroll);
+        shell.Editor.Changed += (c, _) =>
+        {
+            if ((c & Change.Document) != 0) ShowReadiness();
+        };
+        ShowReadiness();
+    }
+
+    public void FocusInput() => input.Focus();
+
+    public void NewChat()
+    {
+        if (assistant.Running)
+        {
+            startOver = true; // as soon as it has stopped
+            assistant.Stop();
+            return;
+        }
+        assistant.NewChat();
+        log.Children.Clear();
+        ShowReadiness();
+    }
+
+    /// <summary>A friendly note at the top of an empty chat about what's needed.</summary>
+    public void ShowReadiness()
+    {
+        if (log.Children.OfType<Message>().Any(m => m.Kind != "note")) return;
+        log.Children.Clear();
+        var s = store.Current;
+        string name = s.AiProvider == "local" ? "Local AI" + (s.LocalModel.Length > 0 ? $" ({s.LocalModel})" : "") : "Claude";
+        if (s.AiProvider == "claude" && !store.HasApiKey) Add("note", "To use Claude, add your API key in AI Settings.", settings: true);
+        else if (s.AiProvider == "local" && s.LocalModel.Length == 0) Add("note", "To use a local model, start Ollama or LM Studio, then choose a model in AI Settings.", settings: true);
+        else if (shell.Editor.Doc is null) Add("note", $"{name} is ready. Create or open an image, then ask for something to be drawn.");
+        else Add("note", $"{name} is ready. Try \"draw a sunset over the sea\" or \"add a red circle in the middle\".");
+    }
+
+    sealed class Message : Border
+    {
+        public required string Kind { get; init; }
+    }
+
+    void Add(string kind, string text, bool settings = false)
+    {
+        // The words can be selected and copied.
+        var words = new TextBox
+        {
+            Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = default, Background = Brushes.Transparent, Padding = default, IsTabStop = false,
+            Foreground = Ui.Brush(kind switch { "error" or "failed" => "Danger", "step" => "Good", "note" => "Dim", "user" => "Text", _ => "Text" }),
+        };
+        AutomationProperties.SetName(words, kind switch { "user" => "You", "assistant" => "AI", _ => kind });
+        words.Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse("<ControlTemplate TargetType='TextBox' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'><ScrollViewer x:Name='PART_ContentHost' HorizontalScrollBarVisibility='Disabled' VerticalScrollBarVisibility='Disabled' /></ControlTemplate>");
+        words.PreviewMouseWheel += (_, e) =>
+        {
+            scroll.ScrollToVerticalOffset(scroll.VerticalOffset - e.Delta);
+            e.Handled = true;
+        };
+        var body = Ui.Column(words);
+        if (settings) body.Children.Add(new Button { Content = "Open AI Settings", HorizontalAlignment = HorizontalAlignment.Left }.Named("open-ai-settings").On(openSettings).Margin(0, 8));
+        bool small = kind is "step" or "failed";
+        if (small) words.Text = (kind == "step" ? "✓ " : "✕ ") + text;
+        log.Children.Add(new Message
+        {
+            Kind = kind, Child = body, CornerRadius = new CornerRadius(6), Margin = new Thickness(kind == "user" ? 24 : 0, 0, 0, small ? 2 : 8), Padding = small ? new Thickness(4, 1, 4, 1) : new Thickness(10, 7, 10, 7),
+            Background = kind switch { "user" => Ui.Brush("Chosen"), "assistant" => Ui.Brush("Hover"), "note" => Ui.Brush("Bar"), _ => Brushes.Transparent },
+        });
+        scroll.ScrollToEnd();
+    }
+
+    async void Send()
+    {
+        string text = input.Text.Trim();
+        if (text.Length == 0 || assistant.Running) return;
+        if (shell.Editor.Doc is null)
+        {
+            Add("error", "Create or open an image first (File > New or File > Open).");
+            return;
+        }
+        if (store.Current.AiProvider == "claude" && !store.HasApiKey)
+        {
+            Add("note", "Add your Claude API key first.", settings: true);
+            return;
+        }
+        if (!shell.Ready()) return;
+        foreach (var n in log.Children.OfType<Message>().Where(m => m.Kind == "note").ToList()) log.Children.Remove(n);
+        Add("user", text);
+        input.Clear();
+        SetBusy(true);
+        int steps = 0;
+        try
+        {
+            await assistant.Ask(text, store.Current, e =>
+            {
+                switch (e.Kind)
+                {
+                    case AssistantEventKind.Text: Add("assistant", e.Text); break;
+                    case AssistantEventKind.Error: Add("error", e.Text); break;
+                    case AssistantEventKind.Tool:
+                        steps++;
+                        state.Text = $"Working... ({steps} step{(steps == 1 ? "" : "s")})";
+                        if (e.Tool is "view_canvas" or "get_document_info") return; // looking, not changing
+                        Add(e.Problem is null ? "step" : "failed", e.Problem is null ? e.Text : $"{e.Text}: {e.Problem}");
+                        break;
+                }
+            });
+        }
+        finally
+        {
+            SetBusy(false);
+            if (startOver) NewChat();
+            startOver = false;
+            if (IsKeyboardFocusWithin || Keyboard.FocusedElement is null or Window) input.Focus();
+        }
+    }
+
+    void SetBusy(bool busy)
+    {
+        send.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        stop.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        input.IsReadOnly = busy;
+        input.Opacity = busy ? 0.6 : 1;
+        provider.IsEnabled = !busy;
+        state.Text = busy ? "Working..." : "";
+    }
+}

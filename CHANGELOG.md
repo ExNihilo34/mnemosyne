@@ -2,6 +2,33 @@
 
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+## 2.0.0 (2026-12-23)
+Mnemosyne was rebuilt from the ground up as a native Windows program. It used to be a web page inside a hidden copy of the Chrome browser (Electron); now it is a normal Windows program (C#, .NET 11, WPF, with the Skia drawing library). Everything it could do is still there, and your projects, settings, recent files and saved Claude key carry over by themselves.
+
+**New**
+- Clone Stamp tool (S): Alt+click a spot, then paint a copy of it somewhere else.
+- Every adjustment and filter shows its result on the picture while you change it, with a check box to compare with the original.
+- Adjustment windows open beside the picture instead of on top of it.
+- Layers can be brought to the front or sent to the back in one step (Ctrl+Shift+] and Ctrl+Shift+[).
+- Opening a second file from File Explorer uses the window that is already open.
+- Help > Add to Start Menu and Desktop, for copies that were not installed with the setup file.
+- On a very wide window the AI Assistant gets a column of its own.
+
+**Better**
+- Much faster on big photos: edits use every processor core, and slow ones run in the background, so the window keeps answering. A bar says what is happening.
+- Crash recovery is safer: work kept after a crash is set aside under its own name, so starting something new can never overwrite it. File > Restore Unsaved Work brings it back at any time.
+- Saving writes a new file first and then swaps it in, so a full disk or a power cut can't damage the file you had.
+- Messages about files say what is wrong and what to do: missing, in use by another program, not allowed, disk full, damaged.
+- Turned phone photos (EXIF) open the right way up.
+- The API key is stored with Windows' own protection, as before, in a new settings file. The file from version 1 is only read, never changed, so version 1 still works next to version 2.
+- The setup file is a single file and needs no administrator.
+
+**Changed or removed**
+- The "Developer Tools" and "Reload" menu items are gone: they belonged to the browser inside version 1.
+- "Mnemosyne stopped responding, reload?" is gone for the same reason. If something goes wrong inside version 2, it says so, keeps your picture open and offers to save.
+- Version 1 made by the old installer is a separate program. You can remove it in Windows Settings > Apps when you no longer want it.
+- Building it needs the free .NET 11 SDK instead of Node.js. The backups folder is no longer uploaded to GitHub.
+
 ## 1.1.0 (2026-12-20)
 - New: **Levels** (Image > Adjustments > Levels, Ctrl+L). Set the black point, the white point and the midtones while watching a graph of the picture's brightness. The best first fix for a flat, hazy, dark or washed-out photo.
 - New: **Curves** (Image > Adjustments > Curves, Ctrl+M). Click the line to add a point and drag it up to brighten or down to darken that part of the brightness range. The curve is smooth and never overshoots.

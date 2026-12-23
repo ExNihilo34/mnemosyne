@@ -1,0 +1,2261 @@
+[
+ {
+  "name": "get_document_info",
+  "label": "Document info",
+  "ai": true,
+  "description": "Returns the image size and the list of layers (top layer first) with their ids, names, visibility and opacity, plus which layer is active.",
+  "params": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "add_layer",
+  "label": "New Layer",
+  "ai": true,
+  "description": "Adds a new empty transparent layer directly above the active layer and makes it the active layer. Returns its id.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "maxLength": 80,
+     "description": "Name shown in the Layers panel."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "select_layer",
+  "label": "Select Layer",
+  "ai": true,
+  "description": "Makes a layer the active layer, so drawing commands without a layer_id go onto it.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Id of the layer to make active."
+    }
+   },
+   "required": [
+    "layer_id"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "rename_layer",
+  "label": "Rename Layer",
+  "ai": true,
+  "description": "Renames a layer.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Id of the layer."
+    },
+    "name": {
+     "type": "string",
+     "maxLength": 80,
+     "description": "New name."
+    }
+   },
+   "required": [
+    "layer_id",
+    "name"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "set_layer_visibility",
+  "label": "Layer Visibility",
+  "ai": true,
+  "description": "Shows or hides a layer.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Id of the layer."
+    },
+    "visible": {
+     "type": "boolean",
+     "description": "true to show, false to hide."
+    }
+   },
+   "required": [
+    "layer_id",
+    "visible"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "set_layer_blend_mode",
+  "label": "Blend Mode",
+  "ai": true,
+  "description": "Sets how a layer blends with the layers below it.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Id of the layer."
+    },
+    "blend_mode": {
+     "type": "string",
+     "enum": [
+      "normal",
+      "multiply",
+      "screen",
+      "overlay",
+      "darken",
+      "lighten",
+      "color-dodge",
+      "color-burn",
+      "hard-light",
+      "soft-light",
+      "difference",
+      "exclusion",
+      "hue",
+      "saturation",
+      "color",
+      "luminosity"
+     ],
+     "description": "How the layer mixes with the layers below: normal, multiply (darkens, good for shadows), screen (lightens, good for glows), overlay/soft-light (adds contrast and color), color (recolors), etc."
+    }
+   },
+   "required": [
+    "layer_id",
+    "blend_mode"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "set_layer_opacity",
+  "label": "Layer Opacity",
+  "ai": true,
+  "description": "Sets how see-through a whole layer is.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Id of the layer."
+    },
+    "opacity": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "0 to 1."
+    }
+   },
+   "required": [
+    "layer_id",
+    "opacity"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "delete_layer",
+  "label": "Delete Layer",
+  "ai": true,
+  "description": "Deletes a layer. The last remaining layer cannot be deleted.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Id of the layer. Leave out to delete the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "fill_layer",
+  "label": "Fill",
+  "ai": true,
+  "draws": true,
+  "description": "Fills a layer with one color (covers everything on that layer, or only the selected area if there is a selection).",
+  "params": {
+   "type": "object",
+   "properties": {
+    "color": {
+     "type": "string",
+     "format": "color",
+     "description": "Fill color (CSS color)."
+    },
+    "opacity": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Opacity from 0 (invisible) to 1 (solid). Default 1."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [
+    "color"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "clear_layer",
+  "label": "Clear Layer",
+  "ai": true,
+  "draws": true,
+  "description": "Erases everything on a layer (or only the selected area if there is a selection), leaving it transparent.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "draw_rectangle",
+  "label": "Rectangle",
+  "ai": true,
+  "draws": true,
+  "description": "Draws a rectangle (optionally with rounded corners). x/y is the top-left corner.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "number",
+     "description": "Pixels from the left edge of the image."
+    },
+    "y": {
+     "type": "number",
+     "description": "Pixels from the top edge of the image."
+    },
+    "width": {
+     "type": "number",
+     "minimum": 0,
+     "description": "Width in pixels."
+    },
+    "height": {
+     "type": "number",
+     "minimum": 0,
+     "description": "Height in pixels."
+    },
+    "corner_radius": {
+     "type": "number",
+     "minimum": 0,
+     "description": "Rounded corner radius in pixels. Default 0."
+    },
+    "fill": {
+     "type": "string",
+     "format": "color",
+     "description": "Fill color, any CSS color: \"#ff8800\", \"rgb(255,136,0)\", \"rgba(0,0,0,0.5)\", \"skyblue\"."
+    },
+    "stroke": {
+     "type": "string",
+     "format": "color",
+     "description": "Outline color (CSS color). Leave out for no outline."
+    },
+    "stroke_width": {
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 2000,
+     "description": "Outline thickness in pixels. Default 2."
+    },
+    "rotation": {
+     "type": "number",
+     "minimum": -360,
+     "maximum": 360,
+     "description": "Rotation in degrees, clockwise, around the shape center."
+    },
+    "opacity": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Opacity from 0 (invisible) to 1 (solid). Default 1."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [
+    "x",
+    "y",
+    "width",
+    "height"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "draw_ellipse",
+  "label": "Ellipse",
+  "ai": true,
+  "draws": true,
+  "description": "Draws a circle or ellipse around a center point.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "center_x": {
+     "type": "number",
+     "description": "Pixels from the left edge of the image."
+    },
+    "center_y": {
+     "type": "number",
+     "description": "Pixels from the top edge of the image."
+    },
+    "radius_x": {
+     "type": "number",
+     "minimum": 0,
+     "description": "Horizontal radius in pixels."
+    },
+    "radius_y": {
+     "type": "number",
+     "minimum": 0,
+     "description": "Vertical radius in pixels. Same as radius_x for a circle."
+    },
+    "fill": {
+     "type": "string",
+     "format": "color",
+     "description": "Fill color, any CSS color: \"#ff8800\", \"rgb(255,136,0)\", \"rgba(0,0,0,0.5)\", \"skyblue\"."
+    },
+    "stroke": {
+     "type": "string",
+     "format": "color",
+     "description": "Outline color (CSS color). Leave out for no outline."
+    },
+    "stroke_width": {
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 2000,
+     "description": "Outline thickness in pixels. Default 2."
+    },
+    "rotation": {
+     "type": "number",
+     "minimum": -360,
+     "maximum": 360,
+     "description": "Rotation in degrees, clockwise, around the shape center."
+    },
+    "opacity": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Opacity from 0 (invisible) to 1 (solid). Default 1."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [
+    "center_x",
+    "center_y",
+    "radius_x",
+    "radius_y"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "draw_line",
+  "label": "Line",
+  "ai": true,
+  "draws": true,
+  "description": "Draws a line through a list of points, like a brush stroke. Set smooth=true for a flowing curve through the points. Set closed=true (with fill) to make a filled polygon.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "points": {
+     "type": "array",
+     "minItems": 2,
+     "maxItems": 2000,
+     "items": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+       "type": "number"
+      },
+      "description": "[x, y] in image pixels"
+     },
+     "description": "List of [x, y] points in image pixels."
+    },
+    "color": {
+     "type": "string",
+     "format": "color",
+     "description": "Line color (CSS color)."
+    },
+    "width": {
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 2000,
+     "description": "Line thickness in pixels. Default 4."
+    },
+    "smooth": {
+     "type": "boolean",
+     "description": "Curve smoothly through the points instead of straight segments. Default false."
+    },
+    "closed": {
+     "type": "boolean",
+     "description": "Connect the last point back to the first. Default false."
+    },
+    "fill": {
+     "type": "string",
+     "format": "color",
+     "description": "Fill color for the closed shape. Only used when closed=true."
+    },
+    "opacity": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Opacity from 0 (invisible) to 1 (solid). Default 1."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [
+    "points"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "draw_path",
+  "label": "Path",
+  "ai": true,
+  "draws": true,
+  "description": "Draws any shape from an SVG path string (the \"d\" attribute: M, L, C, Q, A, Z and so on), in image pixel coordinates. Best for organic or detailed shapes: leaves, clouds, letters, silhouettes.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "d": {
+     "type": "string",
+     "maxLength": 50000,
+     "description": "SVG path data, e.g. \"M 10 10 C 40 0, 60 0, 90 10 L 50 80 Z\"."
+    },
+    "fill": {
+     "type": "string",
+     "format": "color",
+     "description": "Fill color, any CSS color: \"#ff8800\", \"rgb(255,136,0)\", \"rgba(0,0,0,0.5)\", \"skyblue\"."
+    },
+    "stroke": {
+     "type": "string",
+     "format": "color",
+     "description": "Outline color (CSS color). Leave out for no outline."
+    },
+    "stroke_width": {
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 2000,
+     "description": "Outline thickness in pixels. Default 2."
+    },
+    "opacity": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Opacity from 0 (invisible) to 1 (solid). Default 1."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [
+    "d"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "draw_gradient",
+  "label": "Gradient",
+  "ai": true,
+  "draws": true,
+  "description": "Paints a smooth color gradient. Linear: colors change along the line from start to end. Radial: colors spread out in a circle from start, reaching the last color at the distance to end. Fills the whole layer unless a rectangle (x, y, width, height) is given. Great for skies, lighting and backgrounds.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "linear",
+      "radial"
+     ],
+     "description": "Gradient shape."
+    },
+    "start": {
+     "type": "array",
+     "minItems": 2,
+     "maxItems": 2,
+     "items": {
+      "type": "number"
+     },
+     "description": "[x, y] in image pixels"
+    },
+    "end": {
+     "type": "array",
+     "minItems": 2,
+     "maxItems": 2,
+     "items": {
+      "type": "number"
+     },
+     "description": "[x, y] in image pixels"
+    },
+    "stops": {
+     "type": "array",
+     "minItems": 2,
+     "maxItems": 32,
+     "description": "Colors along the gradient, in order.",
+     "items": {
+      "type": "object",
+      "properties": {
+       "offset": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "description": "0 = start, 1 = end."
+       },
+       "color": {
+        "type": "string",
+        "format": "color",
+        "description": "CSS color."
+       }
+      },
+      "required": [
+       "offset",
+       "color"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "x": {
+     "type": "number",
+     "description": "Left edge of the area to fill (optional)."
+    },
+    "y": {
+     "type": "number",
+     "description": "Top edge of the area to fill (optional)."
+    },
+    "width": {
+     "type": "number",
+     "minimum": 0,
+     "description": "Width of the area to fill (optional)."
+    },
+    "height": {
+     "type": "number",
+     "minimum": 0,
+     "description": "Height of the area to fill (optional)."
+    },
+    "opacity": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Opacity from 0 (invisible) to 1 (solid). Default 1."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [
+    "type",
+    "start",
+    "end",
+    "stops"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "draw_text",
+  "label": "Text",
+  "ai": true,
+  "draws": true,
+  "description": "Writes a line of text. x/y is where the text starts, measured at the text baseline (the line letters sit on).",
+  "params": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "maxLength": 2000,
+     "description": "The words to write."
+    },
+    "x": {
+     "type": "number",
+     "description": "Pixels from the left edge of the image."
+    },
+    "y": {
+     "type": "number",
+     "description": "Pixels from the top edge of the image."
+    },
+    "size": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 2000,
+     "description": "Font size in pixels. Default 48."
+    },
+    "color": {
+     "type": "string",
+     "format": "color",
+     "description": "Text color (CSS color). Default black."
+    },
+    "font": {
+     "type": "string",
+     "maxLength": 100,
+     "description": "Font family, e.g. \"Georgia\", \"Arial\", \"serif\". Default \"Segoe UI\"."
+    },
+    "bold": {
+     "type": "boolean",
+     "description": "Bold text. Default false."
+    },
+    "italic": {
+     "type": "boolean",
+     "description": "Italic text. Default false."
+    },
+    "align": {
+     "type": "string",
+     "enum": [
+      "left",
+      "center",
+      "right"
+     ],
+     "description": "Which part of the text sits at x. Default left."
+    },
+    "outline": {
+     "type": "string",
+     "format": "color",
+     "description": "Outline color around the letters (optional)."
+    },
+    "outline_width": {
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 200,
+     "description": "Outline thickness. Default 2."
+    },
+    "rotation": {
+     "type": "number",
+     "minimum": -360,
+     "maximum": 360,
+     "description": "Rotation in degrees, clockwise, around the shape center."
+    },
+    "opacity": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Opacity from 0 (invisible) to 1 (solid). Default 1."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [
+    "text",
+    "x",
+    "y"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "view_canvas",
+  "label": "View Canvas",
+  "ai": true,
+  "description": "Takes a fresh picture of the whole image as it looks now (all visible layers combined), so you can check your work. Use it after drawing to see the result.",
+  "params": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "select_all",
+  "label": "Select All",
+  "ai": true,
+  "description": "Selects the whole image.",
+  "params": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "deselect",
+  "label": "Deselect",
+  "ai": true,
+  "description": "Removes the selection, so tools work on the whole layer again.",
+  "params": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "invert_selection",
+  "label": "Select Inverse",
+  "ai": true,
+  "description": "Selects everything that is not selected now (and unselects what is).",
+  "params": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "select_rectangle",
+  "label": "Rectangular Marquee",
+  "ai": true,
+  "description": "Selects a rectangle. Later painting, filters and adjustments then only affect the selected area.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "number",
+     "description": "Pixels from the left edge of the image."
+    },
+    "y": {
+     "type": "number",
+     "description": "Pixels from the top edge of the image."
+    },
+    "width": {
+     "type": "number",
+     "minimum": 1
+    },
+    "height": {
+     "type": "number",
+     "minimum": 1
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "replace",
+      "add",
+      "subtract",
+      "intersect"
+     ],
+     "description": "How to combine with the current selection: replace (default), add, subtract, or intersect (keep only the overlap)."
+    },
+    "feather": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 500,
+     "description": "Softens the selection edge by this many pixels. Default 0 (crisp)."
+    }
+   },
+   "required": [
+    "x",
+    "y",
+    "width",
+    "height"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "select_ellipse",
+  "label": "Elliptical Marquee",
+  "ai": true,
+  "description": "Selects an ellipse (or circle) that fits inside the rectangle x, y, width, height.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "number",
+     "description": "Pixels from the left edge of the image."
+    },
+    "y": {
+     "type": "number",
+     "description": "Pixels from the top edge of the image."
+    },
+    "width": {
+     "type": "number",
+     "minimum": 1
+    },
+    "height": {
+     "type": "number",
+     "minimum": 1
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "replace",
+      "add",
+      "subtract",
+      "intersect"
+     ],
+     "description": "How to combine with the current selection: replace (default), add, subtract, or intersect (keep only the overlap)."
+    },
+    "feather": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 500,
+     "description": "Softens the selection edge by this many pixels. Default 0 (crisp)."
+    }
+   },
+   "required": [
+    "x",
+    "y",
+    "width",
+    "height"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "select_polygon",
+  "label": "Lasso",
+  "ai": true,
+  "description": "Selects the area inside an outline (lasso). The outline closes automatically from the last point back to the first.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "points": {
+     "type": "array",
+     "minItems": 3,
+     "maxItems": 20000,
+     "items": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+       "type": "number"
+      },
+      "description": "[x, y] in image pixels"
+     },
+     "description": "Outline as [x, y] points in image pixels."
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "replace",
+      "add",
+      "subtract",
+      "intersect"
+     ],
+     "description": "How to combine with the current selection: replace (default), add, subtract, or intersect (keep only the overlap)."
+    },
+    "feather": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 500,
+     "description": "Softens the selection edge by this many pixels. Default 0 (crisp)."
+    }
+   },
+   "required": [
+    "points"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "select_color",
+  "label": "Magic Wand",
+  "ai": true,
+  "description": "Magic wand: selects pixels with a similar color to the pixel at x, y. Good for selecting a sky, a plain background or a solid shape. Use get_document_info and view_canvas to choose the point.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "number",
+     "description": "Pixels from the left edge of the image."
+    },
+    "y": {
+     "type": "number",
+     "description": "Pixels from the top edge of the image."
+    },
+    "tolerance": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 255,
+     "description": "How different a color can be and still be selected, 0-255. Default 32."
+    },
+    "contiguous": {
+     "type": "boolean",
+     "description": "true (default): only the connected area around the point. false: every matching pixel in the image."
+    },
+    "sample_all_layers": {
+     "type": "boolean",
+     "description": "true: look at the whole visible image. false (default): look at the active layer only."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "replace",
+      "add",
+      "subtract",
+      "intersect"
+     ],
+     "description": "How to combine with the current selection: replace (default), add, subtract, or intersect (keep only the overlap)."
+    },
+    "feather": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 500,
+     "description": "Softens the selection edge by this many pixels. Default 0 (crisp)."
+    }
+   },
+   "required": [
+    "x",
+    "y"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "feather_selection",
+  "label": "Feather",
+  "ai": true,
+  "description": "Softens the edge of the current selection, so later changes fade out gradually.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "radius": {
+     "type": "number",
+     "minimum": 0.5,
+     "maximum": 500,
+     "description": "Feather radius in pixels."
+    }
+   },
+   "required": [
+    "radius"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "crop_to_selection",
+  "label": "Crop to Selection",
+  "ai": true,
+  "description": "Crops the whole image to the rectangle around the current selection. Only do this when asked.",
+  "params": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "duplicate_layer",
+  "label": "Duplicate Layer",
+  "ai": true,
+  "description": "Copies a layer (the active one unless layer_id is given) into a new layer just above it. Returns the new layer id.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    },
+    "name": {
+     "type": "string",
+     "maxLength": 80
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "layer_via_copy",
+  "label": "Layer via Copy",
+  "ai": true,
+  "description": "Copies the selected part of a layer into a new layer just above it (with cut: true it is removed from the original). Without a selection, copies the whole layer. Returns the new layer id.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    },
+    "cut": {
+     "type": "boolean",
+     "description": "true to cut instead of copy."
+    },
+    "name": {
+     "type": "string",
+     "maxLength": 80
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "merge_down",
+  "label": "Merge Down",
+  "ai": true,
+  "description": "Merges a layer (the active one unless layer_id is given) into the layer below it, keeping how it looks.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "flatten_image",
+  "label": "Flatten Image",
+  "ai": true,
+  "description": "Combines all visible layers into a single layer (hidden layers are thrown away). Only do this when asked.",
+  "params": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "move_layer_in_stack",
+  "label": "Arrange Layer",
+  "ai": true,
+  "description": "Moves a layer up or down in the layer stack (in front of or behind other layers).",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    },
+    "direction": {
+     "type": "string",
+     "enum": [
+      "up",
+      "down",
+      "top",
+      "bottom"
+     ],
+     "description": "up/down = one step; top = in front of everything; bottom = behind everything."
+    }
+   },
+   "required": [
+    "direction"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "brush_stroke",
+  "label": "Brush",
+  "ai": true,
+  "draws": true,
+  "description": "Paints a natural brush stroke along a path, like the Brush tool. Soft brushes (low hardness) are great for shading, glows, fur, clouds and blending; give many points for curves.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "points": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 20000,
+     "items": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+       "type": "number"
+      },
+      "description": "[x, y] in image pixels"
+     },
+     "description": "The path of the stroke as [x, y] points in image pixels, in order."
+    },
+    "size": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 2000,
+     "description": "Brush diameter in pixels. Default 20."
+    },
+    "hardness": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Edge softness: 0 = very soft and airbrushed, 1 = crisp edge. Default 0.8."
+    },
+    "color": {
+     "type": "string",
+     "format": "color",
+     "description": "Paint color (CSS color). Default black."
+    },
+    "opacity": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Opacity from 0 (invisible) to 1 (solid). Default 1."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [
+    "points"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "erase_stroke",
+  "label": "Eraser",
+  "ai": true,
+  "description": "Erases along a path, like the Eraser tool, making those pixels transparent on the layer.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "points": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 20000,
+     "items": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+       "type": "number"
+      },
+      "description": "[x, y] in image pixels"
+     },
+     "description": "The path of the stroke as [x, y] points in image pixels, in order."
+    },
+    "size": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 2000,
+     "description": "Brush diameter in pixels. Default 20."
+    },
+    "hardness": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Edge softness: 0 = very soft and airbrushed, 1 = crisp edge. Default 0.8."
+    },
+    "opacity": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "How strongly to erase, 0 to 1. Default 1."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [
+    "points"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "clone_stroke",
+  "label": "Clone Stamp",
+  "ai": true,
+  "description": "Copies one part of a layer over another along a path, like the Clone Stamp tool. Good for covering spots, scratches and unwanted objects with nearby background. The first point of the path copies from source_x, source_y; later points copy from the same distance and direction away.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "points": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 20000,
+     "items": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+       "type": "number"
+      },
+      "description": "[x, y] in image pixels"
+     },
+     "description": "The path of the stroke as [x, y] points in image pixels, in order."
+    },
+    "source_x": {
+     "type": "number",
+     "description": "Where to copy from: pixels from the left edge."
+    },
+    "source_y": {
+     "type": "number",
+     "description": "Where to copy from: pixels from the top edge."
+    },
+    "size": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 2000,
+     "description": "Brush diameter in pixels. Default 20."
+    },
+    "hardness": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Edge softness: 0 = very soft and airbrushed, 1 = crisp edge. Default 0.8."
+    },
+    "opacity": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "How strongly to cover, 0 to 1. Default 1."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [
+    "points",
+    "source_x",
+    "source_y"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "sample_color",
+  "label": "Eyedropper",
+  "ai": true,
+  "description": "Reads the exact color at a point, like the Eyedropper tool. Useful for matching colors already in the image.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "number",
+     "description": "Pixels from the left edge of the image."
+    },
+    "y": {
+     "type": "number",
+     "description": "Pixels from the top edge of the image."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Read from this layer only. Leave out to read the visible image."
+    }
+   },
+   "required": [
+    "x",
+    "y"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "move_layer",
+  "label": "Move",
+  "ai": true,
+  "description": "Shifts everything on a layer by dx pixels to the right and dy pixels down (negative numbers move left/up). If part of the image is selected, only the selected pixels move (and the selection moves with them). Parts moved past the image edge are cut off.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "dx": {
+     "type": "number",
+     "description": "Pixels to move right (negative = left)."
+    },
+    "dy": {
+     "type": "number",
+     "description": "Pixels to move down (negative = up)."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [
+    "dx",
+    "dy"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "crop_image",
+  "label": "Crop",
+  "ai": true,
+  "description": "Crops the whole image (every layer) to a rectangle. x/y is the top-left corner of the area to keep. Only do this when asked.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "number",
+     "description": "Pixels from the left edge of the image."
+    },
+    "y": {
+     "type": "number",
+     "description": "Pixels from the top edge of the image."
+    },
+    "width": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 16000,
+     "description": "New width in pixels."
+    },
+    "height": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 16000,
+     "description": "New height in pixels."
+    }
+   },
+   "required": [
+    "x",
+    "y",
+    "width",
+    "height"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "resize_image",
+  "label": "Image Size",
+  "ai": true,
+  "description": "Scales the whole image (every layer) to a new size in pixels, stretching the content. Only do this when asked.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "width": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 16000,
+     "description": "New width in pixels."
+    },
+    "height": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 16000,
+     "description": "New height in pixels."
+    }
+   },
+   "required": [
+    "width",
+    "height"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "resize_canvas",
+  "label": "Canvas Size",
+  "ai": true,
+  "description": "Changes the canvas size without stretching the content: adds transparent space or trims edges. The anchor says which part stays fixed. Only do this when asked.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "width": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 16000,
+     "description": "New width in pixels."
+    },
+    "height": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 16000,
+     "description": "New height in pixels."
+    },
+    "anchor": {
+     "type": "string",
+     "enum": [
+      "top-left",
+      "top",
+      "top-right",
+      "left",
+      "center",
+      "right",
+      "bottom-left",
+      "bottom",
+      "bottom-right"
+     ],
+     "description": "Where the existing image sits in the new canvas. Default center."
+    }
+   },
+   "required": [
+    "width",
+    "height"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "rotate_image",
+  "label": "Rotate",
+  "ai": true,
+  "description": "Rotates the whole image clockwise by 90, 180 or 270 degrees. Only do this when asked.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "degrees": {
+     "type": "integer",
+     "minimum": 90,
+     "maximum": 270,
+     "description": "90, 180 or 270 (clockwise)."
+    }
+   },
+   "required": [
+    "degrees"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "flip_image",
+  "label": "Flip",
+  "ai": true,
+  "description": "Mirrors the whole image horizontally (left-right) or vertically (upside down).",
+  "params": {
+   "type": "object",
+   "properties": {
+    "direction": {
+     "type": "string",
+     "enum": [
+      "horizontal",
+      "vertical"
+     ],
+     "description": "Which way to mirror."
+    }
+   },
+   "required": [
+    "direction"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "adjust_brightness_contrast",
+  "label": "Brightness/Contrast",
+  "ai": true,
+  "description": "Makes a layer brighter or darker and changes its contrast. Applies to one layer (the active layer unless layer_id is given).",
+  "params": {
+   "type": "object",
+   "properties": {
+    "brightness": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "-100 (darker) to 100 (brighter). 0 = no change."
+    },
+    "contrast": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "-100 (flatter) to 100 (punchier). 0 = no change."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "adjust_hue_saturation",
+  "label": "Hue/Saturation",
+  "ai": true,
+  "description": "Shifts colors around the color wheel (hue), makes them more vivid or more grey (saturation), and lighter or darker (lightness). Applies to one layer (the active layer unless layer_id is given).",
+  "params": {
+   "type": "object",
+   "properties": {
+    "hue": {
+     "type": "number",
+     "minimum": -180,
+     "maximum": 180,
+     "description": "Degrees to rotate colors, -180 to 180. 0 = no change."
+    },
+    "saturation": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "-100 (grey) to 100 (very vivid). 0 = no change."
+    },
+    "lightness": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "-100 (black) to 100 (white). 0 = no change."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "invert_colors",
+  "label": "Invert",
+  "ai": true,
+  "description": "Turns a layer into its negative (black becomes white, blue becomes orange). Applies to one layer (the active layer unless layer_id is given).",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "desaturate",
+  "label": "Desaturate",
+  "ai": true,
+  "description": "Turns a layer black and white (greyscale). Applies to one layer (the active layer unless layer_id is given).",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "add_text_layer",
+  "label": "Type",
+  "ai": true,
+  "description": "Adds an editable text layer (preferred over draw_text). The text stays editable afterwards with edit_text_layer, and by the person with the Type tool. Returns the layer id and the text box size, so you can center or align it.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "maxLength": 5000,
+     "description": "The words. Use \\n for a new line."
+    },
+    "x": {
+     "type": "number",
+     "description": "Where the text starts horizontally (its left edge for left-aligned, middle for centered, right edge for right-aligned)."
+    },
+    "y": {
+     "type": "number",
+     "description": "Top of the first line, in pixels from the top."
+    },
+    "size": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 2000,
+     "description": "Font size in pixels. Default 48."
+    },
+    "color": {
+     "type": "string",
+     "format": "color",
+     "description": "Text color. Default black."
+    },
+    "font": {
+     "type": "string",
+     "maxLength": 100,
+     "description": "Font family. Common choices: Segoe UI, Arial, Georgia, Times New Roman, Verdana, Trebuchet MS, Courier New, Impact, Comic Sans MS, Palatino Linotype."
+    },
+    "bold": {
+     "type": "boolean"
+    },
+    "italic": {
+     "type": "boolean"
+    },
+    "align": {
+     "type": "string",
+     "enum": [
+      "left",
+      "center",
+      "right"
+     ]
+    },
+    "line_height": {
+     "type": "number",
+     "minimum": 0.5,
+     "maximum": 5,
+     "description": "Line spacing as a multiple of the size. Default 1.2."
+    },
+    "outline": {
+     "type": "string",
+     "format": "color",
+     "description": "Outline color around the letters (optional)."
+    },
+    "outline_width": {
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 200,
+     "description": "Outline thickness. Default 2."
+    },
+    "name": {
+     "type": "string",
+     "maxLength": 80,
+     "description": "Layer name. Defaults to the text."
+    }
+   },
+   "required": [
+    "text",
+    "x",
+    "y"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "edit_text_layer",
+  "label": "Edit Text",
+  "ai": true,
+  "description": "Changes the words, position, font, size, color or style of an existing text layer. Only give the settings you want to change.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Id of the text layer."
+    },
+    "text": {
+     "type": "string",
+     "maxLength": 5000,
+     "description": "The words. Use \\n for a new line."
+    },
+    "x": {
+     "type": "number",
+     "description": "Where the text starts horizontally (its left edge for left-aligned, middle for centered, right edge for right-aligned)."
+    },
+    "y": {
+     "type": "number",
+     "description": "Top of the first line, in pixels from the top."
+    },
+    "size": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 2000,
+     "description": "Font size in pixels. Default 48."
+    },
+    "color": {
+     "type": "string",
+     "format": "color",
+     "description": "Text color. Default black."
+    },
+    "font": {
+     "type": "string",
+     "maxLength": 100,
+     "description": "Font family. Common choices: Segoe UI, Arial, Georgia, Times New Roman, Verdana, Trebuchet MS, Courier New, Impact, Comic Sans MS, Palatino Linotype."
+    },
+    "bold": {
+     "type": "boolean"
+    },
+    "italic": {
+     "type": "boolean"
+    },
+    "align": {
+     "type": "string",
+     "enum": [
+      "left",
+      "center",
+      "right"
+     ]
+    },
+    "line_height": {
+     "type": "number",
+     "minimum": 0.5,
+     "maximum": 5,
+     "description": "Line spacing as a multiple of the size. Default 1.2."
+    },
+    "outline": {
+     "type": "string",
+     "format": "color",
+     "description": "Outline color around the letters (optional)."
+    },
+    "outline_width": {
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 200,
+     "description": "Outline thickness. Default 2."
+    }
+   },
+   "required": [
+    "layer_id"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "fill_area",
+  "label": "Paint Bucket",
+  "ai": true,
+  "description": "Paint bucket: fills the area of similar color around x, y with a new color (like clicking with a paint bucket). Stays inside the selection if there is one.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "number",
+     "description": "Pixels from the left edge of the image."
+    },
+    "y": {
+     "type": "number",
+     "description": "Pixels from the top edge of the image."
+    },
+    "color": {
+     "type": "string",
+     "format": "color",
+     "description": "Fill color."
+    },
+    "tolerance": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 255,
+     "description": "How different a color can be and still be filled, 0-255. Default 32."
+    },
+    "contiguous": {
+     "type": "boolean",
+     "description": "true (default): only the connected area. false: every matching pixel."
+    },
+    "sample_all_layers": {
+     "type": "boolean",
+     "description": "Look at the whole visible image to find the area (default false: the target layer only)."
+    },
+    "opacity": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Opacity from 0 (invisible) to 1 (solid). Default 1."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [
+    "x",
+    "y",
+    "color"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "remove_background",
+  "label": "Remove Background",
+  "ai": true,
+  "description": "Makes the background of a layer transparent, keeping the main subject. Finds the background by spreading in from the image edges, so it works best on plain or smoothly graded backgrounds (product photos, portraits on a wall, logos, sky). Check the result with view_canvas.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "tolerance": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 200,
+     "description": "How different background colors may be. Raise it if some background is left, lower it if the subject gets eaten. Default 32."
+    },
+    "softness": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 20,
+     "description": "Edge softness in pixels. Default 1."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "select_subject",
+  "label": "Select Subject",
+  "ai": true,
+  "description": "Selects the main subject (everything that is not plain background), using the same edge-spreading method as remove_background.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "tolerance": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 200,
+     "description": "Default 32."
+    },
+    "sample_all_layers": {
+     "type": "boolean",
+     "description": "Look at the whole visible image (default true) instead of the active layer."
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "replace",
+      "add",
+      "subtract",
+      "intersect"
+     ]
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "auto_tone",
+  "label": "Auto Tone",
+  "ai": true,
+  "description": "Automatically fixes dull, hazy or color-tinted photos by stretching the colors to use the full range from black to white.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "generate_image",
+  "label": "Generate Image",
+  "ai": true,
+  "description": "Creates a picture from a text description with the image generator on this computer (Stable Diffusion) and puts it on a new layer. Good for photos, paintings and detailed scenes that would be hard to draw with shapes. Describe the subject, style, lighting and colors in English. Fills the whole image unless x, y, width, height are given. Fails with a clear message if no generator is set up; then fall back to drawing.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "prompt": {
+     "type": "string",
+     "maxLength": 2000,
+     "description": "What the picture should show, e.g. \"a cozy cabin in a snowy forest at dusk, warm window light, oil painting\"."
+    },
+    "negative_prompt": {
+     "type": "string",
+     "maxLength": 1000,
+     "description": "Things to avoid, e.g. \"blurry, text, watermark\"."
+    },
+    "x": {
+     "type": "number",
+     "description": "Pixels from the left edge of the image."
+    },
+    "y": {
+     "type": "number",
+     "description": "Pixels from the top edge of the image."
+    },
+    "width": {
+     "type": "number",
+     "minimum": 16,
+     "description": "Width of the area to fill (default: the whole image)."
+    },
+    "height": {
+     "type": "number",
+     "minimum": 16,
+     "description": "Height of the area to fill (default: the whole image)."
+    },
+    "steps": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 150,
+     "description": "Quality steps. Default 25."
+    },
+    "seed": {
+     "type": "integer",
+     "description": "Use the same number to get the same picture again. Default: random."
+    },
+    "name": {
+     "type": "string",
+     "maxLength": 80,
+     "description": "Layer name."
+    }
+   },
+   "required": [
+    "prompt"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "filter_gaussian_blur",
+  "label": "Gaussian Blur",
+  "ai": true,
+  "description": "Blurs (softens) a layer evenly. Applies to one layer (the active layer unless layer_id is given), and only inside the selection if there is one.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "radius": {
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 250,
+     "description": "Blur strength in pixels (1-3 = slight, 10 = strong, 50+ = very strong)."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [
+    "radius"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "filter_motion_blur",
+  "label": "Motion Blur",
+  "ai": true,
+  "description": "Streaks a layer in one direction, as if it were moving fast. Applies to one layer (the active layer unless layer_id is given), and only inside the selection if there is one.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "angle": {
+     "type": "number",
+     "minimum": -360,
+     "maximum": 360,
+     "description": "Direction in degrees (0 = horizontal, 90 = vertical)."
+    },
+    "distance": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 200,
+     "description": "Length of the streaks in pixels."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [
+    "distance"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "filter_sharpen",
+  "label": "Unsharp Mask",
+  "ai": true,
+  "description": "Sharpens a layer (unsharp mask), making edges and details crisper. Applies to one layer (the active layer unless layer_id is given), and only inside the selection if there is one.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "amount": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 500,
+     "description": "Strength in percent. Default 100."
+    },
+    "radius": {
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 100,
+     "description": "Size of the details to sharpen, in pixels. Default 1."
+    },
+    "threshold": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 255,
+     "description": "Ignore differences smaller than this (protects smooth areas). Default 0."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "filter_add_noise",
+  "label": "Add Noise",
+  "ai": true,
+  "description": "Adds random grain to a layer, like film grain. Applies to one layer (the active layer unless layer_id is given), and only inside the selection if there is one.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "amount": {
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 100,
+     "description": "Grain strength in percent. Default 10."
+    },
+    "monochrome": {
+     "type": "boolean",
+     "description": "true for grey grain, false (default) for colored grain."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "filter_pixelate",
+  "label": "Mosaic",
+  "ai": true,
+  "description": "Turns a layer into big square pixels (mosaic / pixelate). Applies to one layer (the active layer unless layer_id is given), and only inside the selection if there is one.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "cell_size": {
+     "type": "number",
+     "minimum": 2,
+     "maximum": 500,
+     "description": "Size of each square in pixels. Default 10."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "filter_find_edges",
+  "label": "Find Edges",
+  "ai": true,
+  "description": "Turns a layer into outlines: dark lines where colors change, white elsewhere. Looks like a sketch. Applies to one layer (the active layer unless layer_id is given), and only inside the selection if there is one.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "filter_emboss",
+  "label": "Emboss",
+  "ai": true,
+  "description": "Turns a layer into a grey raised relief. Applies to one layer (the active layer unless layer_id is given), and only inside the selection if there is one.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "adjust_posterize",
+  "label": "Posterize",
+  "ai": true,
+  "description": "Reduces the number of color shades, for a flat poster look. Applies to one layer (the active layer unless layer_id is given), and only inside the selection if there is one.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "levels": {
+     "type": "integer",
+     "minimum": 2,
+     "maximum": 255,
+     "description": "Shades per color channel. Default 4."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "adjust_threshold",
+  "label": "Threshold",
+  "ai": true,
+  "description": "Turns a layer pure black and white: pixels lighter than the level become white, darker ones black. Applies to one layer (the active layer unless layer_id is given), and only inside the selection if there is one.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "level": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 255,
+     "description": "Brightness cut-off, 1-255. Default 128."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "adjust_levels",
+  "label": "Levels",
+  "ai": true,
+  "description": "Sets the black point, white point and midtone brightness of a layer. The best first fix for a photo that looks flat, hazy, too dark or too bright: raise black until the darkest parts are truly black, lower white until the brightest parts are truly white, then use gamma for the overall brightness. Applies to one layer (the active layer unless layer_id is given), and only inside the selection if there is one.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "black": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 255,
+     "description": "Brightness (0-255) that becomes pure black. Default 0."
+    },
+    "white": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 255,
+     "description": "Brightness (0-255) that becomes pure white. Default 255. Must be above black."
+    },
+    "gamma": {
+     "type": "number",
+     "minimum": 0.1,
+     "maximum": 9.99,
+     "description": "Midtones: 1 = no change, above 1 brightens (1.3 is a gentle lift), below 1 darkens."
+    },
+    "output_black": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 255,
+     "description": "Darkest value in the result. Default 0. Raise it for a faded, matte look."
+    },
+    "output_white": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 255,
+     "description": "Brightest value in the result. Default 255."
+    },
+    "channel": {
+     "type": "string",
+     "enum": [
+      "rgb",
+      "red",
+      "green",
+      "blue"
+     ],
+     "description": "Which colors to change: \"rgb\" (all, the default) or just \"red\", \"green\" or \"blue\" (for fixing a color tint)."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "adjust_curves",
+  "label": "Curves",
+  "ai": true,
+  "description": "Reshapes brightness with a smooth curve through [input, output] points (0-255 each). [[0,0],[255,255]] changes nothing. An S-curve such as [[0,0],[64,48],[192,208],[255,255]] adds contrast; [[0,0],[128,160],[255,255]] brightens the midtones; [[0,30],[255,255]] lifts the shadows for a faded look. Applies to one layer (the active layer unless layer_id is given), and only inside the selection if there is one.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "points": {
+     "type": "array",
+     "minItems": 2,
+     "maxItems": 16,
+     "items": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 255
+      },
+      "description": "[input, output]"
+     },
+     "description": "Points the curve passes through, as [input, output] pairs from 0 to 255."
+    },
+    "channel": {
+     "type": "string",
+     "enum": [
+      "rgb",
+      "red",
+      "green",
+      "blue"
+     ],
+     "description": "Which colors to change: \"rgb\" (all, the default) or just \"red\", \"green\" or \"blue\" (for fixing a color tint)."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to draw on. Leave out to use the active layer."
+    }
+   },
+   "required": [
+    "points"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "new_document",
+  "label": "New Image",
+  "ai": true,
+  "needsDocument": false,
+  "description": "Starts a new blank image. Only use it when no image is open or the person asks for a new one. Refuses if the open image has unsaved changes.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "width": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 16000,
+     "description": "Width in pixels."
+    },
+    "height": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 16000,
+     "description": "Height in pixels."
+    },
+    "background": {
+     "type": "string",
+     "enum": [
+      "white",
+      "black",
+      "transparent"
+     ],
+     "description": "Default white."
+    }
+   },
+   "required": [
+    "width",
+    "height"
+   ],
+   "additionalProperties": false
+  }
+ }
+]

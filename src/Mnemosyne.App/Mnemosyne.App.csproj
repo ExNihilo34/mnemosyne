@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Mnemosyne</AssemblyName>
+    <RootNamespace>Mnemosyne.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\mnemosyne.ico</ApplicationIcon>
+    <StartupObject>Mnemosyne.App.Program</StartupObject>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <TieredPGO>true</TieredPGO>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Mnemosyne.Core\Mnemosyne.Core.csproj" />
+    <Resource Include="Assets\*.ico;Assets\*.png" />
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="licence.txt" />
+    <EmbeddedResource Include="..\..\THIRD-PARTY-NOTICES.txt" LogicalName="notices.txt" />
+  </ItemGroup>
+  <!-- The debug files of the drawing library are bigger than the whole program and only useful to its makers. -->
+  <Target Name="LeaveOutDebugFiles" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+</Project>

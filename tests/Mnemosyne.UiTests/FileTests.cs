@@ -1,0 +1,150 @@
+using System.Diagnostics;
+
+namespace Mnemosyne.UiTests;
+
+/// <summary>Opening, saving, closing and coming back after a crash.</summary>
+public sealed class FileTests : IDisposable
+{
+    readonly string folder = Directory.CreateTempSubdirectory("mnemosyne-files-").FullName;
+
+    public void Dispose() => Directory.Delete(folder, true);
+
+    [UiFact]
+    public void Save_close_and_open_again()
+    {
+        string data = Path.Combine(folder, "data"), project = Path.Combine(folder, "My picture.mnem"), jpeg = Path.Combine(folder, "for sharing.jpg");
+        using (var app = new Driver(data, size: (1366, 768)))
+        {
+            app.NewImage(400, 300, "Transparent");
+            app.Press("T");
+            app.ClickImage(50, 100);
+            app.Type("Keep me");
+            app.Press("Ctrl+S"); // finishes the text and asks where
+            app.FileDialog(project);
+            app.WaitStatus("Saved My picture.mnem");
+            app.Press("Ctrl+Shift+N"); // painting on the words themselves would turn them into paint
+            app.Press("B");
+            app.Drag([(50, 250), (350, 250)]);
+            app.Press("Ctrl+S"); // no question the second time
+            app.WaitStatus("Saved My picture.mnem");
+            app.Press("Ctrl+Shift+S");
+            app.FileDialog(jpeg);
+            app.WaitStatus("layers combined");
+            Assert.Equal("#000000", new Picture(File.ReadAllBytes(jpeg)).At(200, 250));
+            app.Close();
+        }
+        using (var app = new Driver(data, project))
+        {
+            app.WaitStatus("Opened My picture.mnem");
+            Assert.True((app.Root.Current.BoundingRectangle.Width - 1366) is > -20 and < 20); // the window remembers its size
+            app.Press("T");
+            app.ClickImage(80, 110);
+            Assert.Equal("Keep me", app.Text("typing-box"));
+            app.Press("Esc");
+            // Starting it again with another file uses the same window.
+            using (var second = Driver.Start(data, jpeg))
+            {
+                Assert.True(second.WaitForExit(8000));
+                Assert.Equal(0, second.ExitCode);
+            }
+            app.WaitStatus("Opened for sharing.jpg");
+            app.Close();
+        }
+        using (var app = new Driver(data))
+        {
+            app.Shot("welcome-recent");
+            app.Click("recent-0");
+            app.WaitStatus("Opened for sharing.jpg");
+            app.Press("Ctrl+O");
+            app.FileDialog(project);
+            app.WaitStatus("Opened My picture.mnem");
+        }
+    }
+
+    [UiFact]
+    public void Unsaved_work_is_never_lost_without_a_question()
+    {
+        using var app = new Driver(size: (1366, 768));
+        app.NewImage(300, 200);
+        app.Press("Ctrl+I");
+        app.Press("Ctrl+N");
+        app.Click("dialog-create");
+        app.Shot("unsaved-question");
+        app.Click("dialog-cancel");
+        Assert.StartsWith("300 x 200", app.Text("status-size"));
+        app.Press("Alt+F4");
+        app.Click("dialog-cancel");
+        Assert.False(app.Process.HasExited);
+        app.Press("Alt+F4");
+        app.Click("dialog-save");
+        string file = Path.Combine(folder, "saved.png");
+        app.FileDialog(file);
+        Assert.True(app.Process.WaitForExit(8000));
+        Assert.Equal("#000000", new Picture(File.ReadAllBytes(file)).At(5, 5));
+    }
+
+    [UiFact]
+    public void Problems_with_files_are_explained()
+    {
+        string bad = Path.Combine(folder, "broken.mnem"), text = Path.Combine(folder, "notes.png"), gone = Path.Combine(folder, "gone.png");
+        File.WriteAllText(bad, """{"format":"mnemosyne-project","version":1,"wid""");
+        File.WriteAllText(text, "not a picture");
+        string data = Path.Combine(folder, "data");
+        using var app = new Driver(data, gone, size: (1366, 768));
+        app.WaitStatus("gone.png");
+        app.Shot("missing-file");
+        foreach (string f in new[] { bad, text })
+        {
+            Driver.Start(data, f).WaitForExit(8000);
+            app.WaitStatus(Path.GetFileName(f));
+            app.Shot("problem-" + Path.GetFileNameWithoutExtension(f));
+        }
+        app.NewImage(100, 100);
+        // A file that can't be written: it is locked by another program.
+        string locked = Path.Combine(folder, "locked.png");
+        File.WriteAllText(locked, "in use");
+        using (File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            app.Press("Ctrl+Shift+S");
+            app.FileDialog(locked);
+            app.ReplaceFile();
+            app.WaitStatus("Not saved");
+            app.Shot("not-saved");
+        }
+        Assert.Equal("in use", File.ReadAllText(locked));
+    }
+
+    [UiFact]
+    public void After_a_crash_the_work_comes_back()
+    {
+        string data = Path.Combine(folder, "data");
+        var env = new Dictionary<string, string> { ["MNEMOSYNE_AUTOSAVE_SECONDS"] = "1" };
+        using (var app = new Driver(data, size: (1366, 768), env: env))
+        {
+            app.NewImage(300, 200);
+            app.Press("Ctrl+I");
+            Driver.Wait(() => File.Exists(Path.Combine(data, "recovery.json")), "the recovery copy");
+            app.Kill();
+        }
+        using (var app = new Driver(data, env: env))
+        {
+            app.Shot("recovery");
+            Assert.Contains("Untitled", app.Text("recovery-text"));
+            app.NewImage(50, 50); // something new first: the kept copy must survive that
+            app.Press("Ctrl+I");
+            Driver.Wait(() => File.Exists(Path.Combine(data, "recovery.json")), "the recovery copy");
+            app.Close("don't-save");
+            Assert.False(File.Exists(Path.Combine(data, "recovery.json")));
+        }
+        using (var app = new Driver(data, env: env))
+        {
+            app.Click("recovery-restore");
+            app.WaitStatus("Your work is back");
+            Assert.StartsWith("300 x 200", app.Text("status-size"));
+            var p = app.Export();
+            Assert.Equal("#000000", p.At(100, 100));
+            app.Close();
+        }
+        Assert.Empty(Directory.GetFiles(data, "recovery*"));
+    }
+}

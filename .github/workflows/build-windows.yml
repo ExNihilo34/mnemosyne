@@ -1,9 +1,8 @@
-# Builds the Windows installer (Mnemosyne-Setup-<version>.exe).
-# - Run it any time from the Actions tab ("Run workflow"): the installer is
-#   attached to the run as a download.
-# - It also runs for pull requests that change the packaging (such as a new
-#   version number), so a broken installer is caught before merging.
-# - Pushing a version tag such as v1.0.0 also publishes it as a GitHub Release.
+# Tests Mnemosyne and builds the Windows setup file.
+#
+# How to get it: open the Actions tab, click the latest "Build Windows
+# installer" run, and download "Mnemosyne-installer" at the bottom of the page.
+# Pushing a version tag like v2.0.0 also publishes it on the Releases page.
 name: Build Windows installer
 
 on:
@@ -11,43 +10,39 @@ on:
   push:
     tags: ['v*']
   pull_request:
-    paths:
-      - 'package.json'
-      - 'package-lock.json'
-      - 'build/**'
-      - 'LICENSE'
-      - '.github/workflows/build-windows.yml'
+    paths: ['src/**', 'tests/**', 'scripts/**', 'VERSION', 'Directory.Build.props', '.github/workflows/build-windows.yml']
 
-# Read-only by default; only the publish job below may change the repository.
 permissions:
   contents: read
 
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-dotnet@v6
         with:
-          node-version: 22
-          cache: npm
-      - name: Install
-        run: npm ci
-      - name: Build the installer
-        run: npm run dist
-      - name: Keep the installer with this run
+          dotnet-version: 11.0.x
+      - name: Test
+        run: dotnet test tests/Mnemosyne.Tests -c Release
+      - name: Build the setup file
+        run: ./scripts/build.ps1 -Setup
+        shell: pwsh
+      - name: Keep it with this run
         uses: actions/upload-artifact@v7
         with:
           name: Mnemosyne-installer
           path: dist/*.exe
           if-no-files-found: error
 
-  # Only for version tags: attach the installer built above to a Release.
-  # This is the only job with write access, and it installs and runs nothing
-  # from npm.
+  # Only for version tags: attach the setup file built above to a Release.
+  # This is the only job with write access, and it builds and runs nothing.
   publish:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
