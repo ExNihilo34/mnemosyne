@@ -25,7 +25,28 @@ public sealed class ImageDocument
     public Selection? Selection { get; set; }
     /// <summary>Bottom to top.</summary>
     public List<Layer> Layers { get; set; } = [];
-    public string ActiveLayerId { get; set; } = "";
+    public string ActiveLayerId
+    {
+        get => activeId;
+        set
+        {
+            if (activeId != value) maskActive = false;
+            activeId = value;
+        }
+    }
+
+    string activeId = "";
+    bool maskActive;
+
+    /// <summary>Painting goes to the mask of the active layer instead of the layer itself.</summary>
+    public bool MaskActive
+    {
+        get => maskActive && ActiveLayer.Mask is not null;
+        set => maskActive = value;
+    }
+
+    /// <summary>What the painting tools paint on.</summary>
+    public Layer PaintLayer => MaskActive ? ActiveLayer.Mask! : ActiveLayer;
 
     public IntRect Bounds => new(0, 0, Width, Height);
 
@@ -74,7 +95,7 @@ public sealed class ImageDocument
 
     internal static void DrawLayers(IReadOnlyList<Layer> layers, Raster result, IntRect r)
     {
-        var visible = layers.Where(l => l.Visible && l.Opacity > 0).Select(l => (l, img: l.Pixels.AsImage())).ToList();
+        var visible = layers.Where(l => l.Visible && l.Opacity > 0).Select(l => (l, img: l.Shown.AsImage())).ToList();
         try
         {
             // Bands of rows are combined at the same time, one per processor core.
@@ -128,6 +149,7 @@ public sealed class ImageDocument
                 ["blend_mode"] = l.BlendMode,
                 ["position_from_bottom"] = i,
             };
+            if (l.Mask is not null) o["mask"] = l.MaskOn ? "hides parts of this layer" : "turned off";
             if (l.Text is { } t)
                 o["text"] = new JsonObject
                 {

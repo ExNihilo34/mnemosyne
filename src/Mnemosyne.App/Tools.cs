@@ -40,6 +40,8 @@ public abstract class Tool(IShell shell, string id, string name, Key key, string
     public virtual IReadOnlyList<Option> Options => [];
     /// <summary>The brush whose size the [ and ] keys change.</summary>
     public virtual BrushOptions? Brush => null;
+    /// <summary>It works on the mask of a layer when you are working on that.</summary>
+    public virtual bool PaintsOnMask => false;
     /// <summary>The dashed line around the selection would be in the way.</summary>
     public virtual bool HidesSelection => false;
 
@@ -161,6 +163,7 @@ public sealed class BrushTool(IShell s, StrokeKind kind) : Tool(s,
     (int X, int Y)? offset;
     bool picking;
 
+    public override bool PaintsOnMask => true;
     public override BrushOptions Brush => kind switch { StrokeKind.Paint => Shell.Settings.Brush, StrokeKind.Erase => Shell.Settings.Eraser, _ => Shell.Settings.Clone };
     public override IReadOnlyList<Option> Options => Brush.List();
     public override Cursor Cursor => Cursors.Cross;
@@ -199,9 +202,9 @@ public sealed class BrushTool(IShell s, StrokeKind kind) : Tool(s,
             offset ??= ((int)Math.Round(source.Value.X - p.X), (int)Math.Round(source.Value.Y - p.Y));
         }
         // Paint on a text layer gets a layer of its own, or the words could never be edited again.
-        bool own = kind == StrokeKind.Paint && layer.Text is not null;
+        bool own = kind == StrokeKind.Paint && layer.Text is not null && !Doc.MaskActive;
         if (own) Shell.Status("Painting on a new layer, so your words can still be edited.");
-        Editor.BeginStroke(layer, new StrokeSettings
+        Editor.BeginStroke(own ? layer : Doc.PaintLayer, new StrokeSettings
         {
             Kind = kind, Size = Brush.Size, Hardness = Brush.Hardness, Opacity = Brush.Opacity, Color = CssColor.Parse(Shell.Palette.Foreground),
             OffsetX = offset?.X ?? 0, OffsetY = offset?.Y ?? 0,
@@ -269,6 +272,8 @@ public sealed class EyedropperTool(IShell s) : Tool(s, "eyedropper", "Eyedropper
 
 public sealed class BucketTool(IShell s) : Tool(s, "bucket", "Paint Bucket Tool", Key.K, "Click to fill an area of similar color with the foreground color.")
 {
+    public override bool PaintsOnMask => true;
+
     public override IReadOnlyList<Option> Options
     {
         get
@@ -298,6 +303,8 @@ public sealed class BucketTool(IShell s) : Tool(s, "bucket", "Paint Bucket Tool"
 public sealed class GradientTool(IShell s) : Tool(s, "gradient", "Gradient Tool", Key.G, "Drag to paint a gradient from the foreground to the background color. Shift snaps to 45°.")
 {
     (Point Start, Point End)? drag;
+
+    public override bool PaintsOnMask => true;
 
     public override IReadOnlyList<Option> Options
     {
@@ -391,7 +398,7 @@ public sealed class MoveTool(IShell s, Action transform) : Tool(s, "move", "Move
         int level = d.Rest is null ? View.MipLevel : 0;
         View.Preview = new LayerPreview(d.Layer.Id, d.Rest is null
             ? [new PreviewPart(d.Layer.Mip(level), dx, dy, 1 << level)]
-            : [new PreviewPart(d.Rest, 0, 0, 1), new PreviewPart(d.Piece!, dx, dy, 1)]);
+            : [new PreviewPart(d.Rest, 0, 0, 1), new PreviewPart(d.Piece!, dx, dy, 1)], UnderMask: d.Rest is not null);
         Shell.Status($"Moving by {dx}, {dy} px");
     }
 

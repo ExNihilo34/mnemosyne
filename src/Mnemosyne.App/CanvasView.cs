@@ -16,7 +16,8 @@ public readonly record struct Pointer(double X, double Y, bool Shift, bool Alt, 
 /// <param name="Place">For Free Transform: where every one of its pixels goes. X, Y and Step don't count then.</param>
 public sealed record PreviewPart(Raster Pixels, double X, double Y, double Step, SKMatrix? Place = null);
 
-public sealed record LayerPreview(string LayerId, IReadOnlyList<PreviewPart> Parts);
+/// <param name="UnderMask">The parts don't have the hidden parts of the layer taken out yet.</param>
+public sealed record LayerPreview(string LayerId, IReadOnlyList<PreviewPart> Parts, bool UnderMask = false);
 
 /// <summary>
 /// Shows the picture, and handles zooming and moving around. It never changes the picture itself.
@@ -126,7 +127,7 @@ public sealed class CanvasView : FrameworkElement
     }
 
     sealed record Part(SKImage Image, double X, double Y, double Step, SKMatrix? Place = null);
-    sealed record Item(SKBlendMode Blend, byte Alpha, List<Part> Parts);
+    sealed record Item(SKBlendMode Blend, byte Alpha, List<Part> Parts, Part? Mask = null);
 
     /// <summary>The half-size copy (0 = full size) that fits the current zoom best.</summary>
     public int MipLevel => Zoom >= 1 ? 0 : Math.Max(0, (int)Math.Floor(Math.Log2(1 / Zoom) + 0.001));
@@ -157,6 +158,13 @@ public sealed class CanvasView : FrameworkElement
         {
             if (!l.Visible || l.Opacity <= 0) continue;
             var parts = new List<Part>();
+            Part? mask = null;
+            if (preview?.LayerId == l.Id && preview.UnderMask && l is { MaskOn: true, Mask: { } m })
+            {
+                var px = m.Mip(level);
+                keep.Add(px);
+                mask = new Part(px.AsImage(), 0, 0, 1 << level);
+            }
             if (preview?.LayerId == l.Id)
                 foreach (var p in preview.Parts)
                 {
@@ -169,7 +177,7 @@ public sealed class CanvasView : FrameworkElement
                 keep.Add(px);
                 parts.Add(new Part(px.AsImage(), 0, 0, 1 << level));
             }
-            items.Add(new Item(BlendModes.For(l.BlendMode), (byte)Math.Round(Math.Clamp(l.Opacity, 0, 1) * 255), parts));
+            items.Add(new Item(BlendModes.For(l.BlendMode), (byte)Math.Round(Math.Clamp(l.Opacity, 0, 1) * 255), parts, mask));
         }
 
         stage.Lock();
@@ -188,16 +196,20 @@ public sealed class CanvasView : FrameworkElement
                 c.Translate(-target.X, -top);
                 c.ClipRect(new SKRect(image.X, image.Y, image.Right, image.Bottom), SKClipOperation.Intersect, false);
                 using var paint = new SKPaint();
+                // Dark parts of a mask let less of what is below them through.
+                using var bright = SKColorFilter.CreateLumaColor();
+                using var hide = new SKPaint { BlendMode = SKBlendMode.DstIn, ColorFilter = bright };
                 foreach (var item in items)
                 {
                     paint.BlendMode = item.Blend;
                     paint.Color = SKColors.White.WithAlpha(item.Alpha);
-                    if (item.Parts.Count == 1) Draw(item.Parts[0], paint);
+                    if (item.Parts.Count == 1 && item.Mask is null) Draw(item.Parts[0], paint);
                     else
                     {
                         // Several pieces of one layer are put together first, then mixed as one.
                         c.SaveLayer(paint);
                         foreach (var p in item.Parts) Draw(p, null);
+                        if (item.Mask is { } mask) Draw(mask, hide);
                         c.Restore();
                     }
                 }
@@ -234,7 +246,11 @@ public sealed class CanvasView : FrameworkElement
         finally
         {
             stage.Unlock();
-            foreach (var i in items) foreach (var p in i.Parts) p.Image.Dispose();
+            foreach (var i in items)
+            {
+                foreach (var p in i.Parts) p.Image.Dispose();
+                i.Mask?.Image.Dispose();
+            }
             GC.KeepAlive(keep);
         }
         if (full) InvalidateVisual();
@@ -654,6 +670,7 @@ public sealed class OverlayView : FrameworkElement
 /// </summary>
 public sealed class LivePreview(CanvasView view, ImageDocument doc, Layer layer) : IDisposable
 {
+    readonly Layer bare = layer.Mask is null ? layer : new Layer(layer.Name, layer.Pixels); // effects work on the hidden parts too
     Action<PixelBuffer>? next;
     bool whole;
     int pad;
@@ -688,7 +705,7 @@ public sealed class LivePreview(CanvasView view, ImageDocument doc, Layer layer)
                 if (all) while (((long)doc.Width * doc.Height >> (2 * level)) > 2_000_000) level++;
                 var part = await Task.Run(() => Make(run, level, all ? doc.Bounds : area.Grow(margin).Intersect(doc.Bounds)));
                 if (closed) return;
-                if (part is not null) view.Preview = new LayerPreview(layer.Id, [part]);
+                if (part is not null) view.Preview = new LayerPreview(layer.Id, [part], UnderMask: true);
             }
         }
         finally
@@ -700,7 +717,7 @@ public sealed class LivePreview(CanvasView view, ImageDocument doc, Layer layer)
     PreviewPart? Make(Action<PixelBuffer> run, int level, IntRect area)
     {
         if (area.IsEmpty) return null;
-        var src = layer.Mip(level);
+        var src = bare.Mip(level);
         int step = 1 << level;
         var r = IntRect.FromEdges(area.X / step, area.Y / step, (area.Right + step - 1) / step, (area.Bottom + step - 1) / step).Intersect(src.Bounds());
         var buffer = PixelBuffer.Read(src, r);

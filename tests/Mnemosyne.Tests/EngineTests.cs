@@ -14,6 +14,8 @@ public class EngineTests
         ed.Run("add_layer", """{"name":"Shape"}""");
         ed.Run("draw_ellipse", """{"center_x":60,"center_y":45,"radius_x":30,"radius_y":20,"fill":"#cc2200aa"}""");
         ed.Run("add_text_layer", """{"text":"Hi","x":10,"y":10,"size":30}""");
+        ed.Run("select_rectangle", """{"x":0,"y":0,"width":25,"height":90}""");
+        ed.Run("add_layer_mask");
         ed.Run("select_layer", $$"""{"layer_id":"{{ed.Doc!.Layers[1].Id}}"}""");
         ed.Run("select_ellipse", """{"x":30,"y":20,"width":60,"height":50,"feather":4}""");
         return ed;
@@ -24,13 +26,15 @@ public class EngineTests
         var d = ed.Doc!;
         var hash = new HashCode();
         foreach (var l in d.Layers) hash.AddBytes(l.Pixels.Data);
+        foreach (var l in d.Layers) hash.AddBytes(l.Mask?.Pixels.Data ?? []);
         if (d.Selection is { } s) hash.AddBytes(s.Mask.Data);
-        return $"{d.Width}x{d.Height} active {d.IndexOf(d.ActiveLayerId)} " + string.Join(";", d.Layers.Select(l => $"{l.Id},{l.Name},{l.Visible},{l.Opacity},{l.BlendMode},{l.Text}")) + $" sel {d.Selection?.Bounds} {hash.ToHashCode()}";
+        return $"{d.Width}x{d.Height} active {d.IndexOf(d.ActiveLayerId)} " + string.Join(";", d.Layers.Select(l => $"{l.Id},{l.Name},{l.Visible},{l.Opacity},{l.BlendMode},{l.Text},{l.Mask is not null},{l.MaskOn}")) + $" sel {d.Selection?.Bounds} {hash.ToHashCode()}";
     }
 
     public static TheoryData<string, string> EveryChange => new()
     {
         { "add_layer", "{}" }, { "delete_layer", "{}" }, { "duplicate_layer", "{}" }, { "layer_via_copy", "{}" }, { "layer_via_copy", """{"cut":true}""" }, { "merge_down", "{}" }, { "flatten_image", "{}" },
+        { "add_layer_mask", "{}" }, { "add_layer_mask", """{"show":"outside_selection"}""" }, { "remove_layer_mask", """{"layer_id":"@text"}""" }, { "remove_layer_mask", """{"layer_id":"@text","apply":true}""" }, { "set_layer_mask", """{"layer_id":"@text","on":false}""" }, { "invert_layer_mask", """{"layer_id":"@text"}""" }, { "remove_background", """{"as_mask":true}""" },
         { "rename_layer", """{"layer_id":"@","name":"New name"}""" }, { "set_layer_visibility", """{"layer_id":"@","visible":false}""" }, { "set_layer_blend_mode", """{"layer_id":"@","blend_mode":"multiply"}""" }, { "set_layer_opacity", """{"layer_id":"@","opacity":0.4}""" },
         { "move_layer_in_stack", """{"direction":"top"}""" }, { "move_layer_in_stack", """{"direction":"bottom"}""" }, { "fill_layer", """{"color":"red"}""" }, { "clear_layer", "{}" },
         { "draw_rectangle", """{"x":5,"y":5,"width":70,"height":50,"fill":"blue","stroke":"white","corner_radius":6}""" }, { "draw_ellipse", """{"center_x":60,"center_y":45,"radius_x":20,"radius_y":25,"fill":"green"}""" },

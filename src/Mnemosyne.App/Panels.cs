@@ -76,6 +76,7 @@ public sealed class ColorPanel : Border
 public sealed class LayersPanel : DockPanel
 {
     readonly IShell shell;
+    readonly Action<string> act;
     readonly ListBox list = new ListBox().Named("layer-list", "Layers");
     readonly TextBlock none = Ui.Words("No image open.", "Help").Margin(12, 6);
     readonly ComboBox blend;
@@ -90,6 +91,12 @@ public sealed class LayersPanel : DockPanel
         public required string LayerId { get; init; }
         public required Button Eye { get; init; }
         public required Image Thumb { get; init; }
+        public required Border ThumbBox { get; init; }
+        public required Button Mask { get; init; }
+        public required Border MaskBox { get; init; }
+        public required Image MaskThumb { get; init; }
+        public required FrameworkElement MaskOff { get; init; }
+        public int MaskVersion = -1;
         public required TextBlock Words { get; init; }
         public required Border Badge { get; init; }
         public required Grid Holder { get; init; }
@@ -99,11 +106,12 @@ public sealed class LayersPanel : DockPanel
 
     public LayersPanel(IShell shell, Action<string> act)
     {
-        this.shell = shell;
+        (this.shell, this.act) = (shell, act);
         actions =
         [
             Ui.IconButton("layer-add", "New layer", "New layer (Ctrl+Shift+N)", Icons.Plus, () => act("layer.new")),
             Ui.IconButton("layer-duplicate", "Duplicate layer", "Duplicate layer", Icons.Copy, () => act("layer.duplicate")),
+            Ui.IconButton("layer-mask", "Mask", "Layer mask: hide parts of the layer without erasing them. With a selection, the rest gets hidden.", Icons.Mask, () => act("mask.add")),
             Ui.IconButton("layer-up", "Bring forward", "Bring forward (Ctrl+])", Icons.Up, () => act("layer.up")),
             Ui.IconButton("layer-down", "Send backward", "Send backward (Ctrl+[)", Icons.Down, () => act("layer.down")),
             Ui.IconButton("layer-delete", "Delete layer", "Delete layer", Icons.Trash, () => act("layer.delete")),
@@ -307,9 +315,9 @@ public sealed class LayersPanel : DockPanel
                 if (!percent.IsKeyboardFocused) percent.Text = $"{active.Opacity * 100:0}";
             }
             bool one = d.Layers.Count == 1;
-            actions[2].IsEnabled = active != d.Layers[^1];
-            actions[3].IsEnabled = active != d.Layers[0];
-            actions[4].IsEnabled = !one;
+            actions[3].IsEnabled = active != d.Layers[^1];
+            actions[4].IsEnabled = active != d.Layers[0];
+            actions[5].IsEnabled = !one;
             var rows = list.Items.Cast<Row>().ToDictionary(r => r.LayerId);
             bool same = list.Items.Count == d.Layers.Count && !list.Items.Cast<Row>().Where((r, i) => r.LayerId != d.Layers[d.Layers.Count - 1 - i].Id).Any();
             if (!same)
@@ -339,8 +347,26 @@ public sealed class LayersPanel : DockPanel
         RenderOptions.SetBitmapScalingMode(thumb, BitmapScalingMode.HighQuality);
         var words = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         var badge = new Border { Background = Ui.Brush("Accent"), CornerRadius = new CornerRadius(3), Padding = new Thickness(5, 1, 5, 1), Child = new TextBlock { Text = "T", Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 11 }, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Text layer: click its words with the Type tool to edit" };
-        var holder = Ui.Table("30 50 * Auto", "34", eye.At(), new Border { Child = thumb, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, BorderBrush = Ui.Brush("InputLine"), BorderThickness = new Thickness(1), Background = Ui.Checker }.At(0, 1), words.At(0, 2), badge.At(0, 3));
-        var row = new Row { LayerId = id, Eye = eye, Thumb = thumb, Words = words, Badge = badge, Holder = holder, Content = holder, ToolTip = "Drag to move the layer up or down. Double-click the name to rename it (F2)." };
+        var thumbBox = new Border { Child = thumb, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(1), Background = Ui.Checker };
+        thumb.Named("thumb-" + id, "Picture of the layer");
+        thumbBox.MouseLeftButtonDown += (_, _) =>
+        {
+            if (shell.Editor.Doc?.ActiveLayerId == id && !shell.Editor.Busy) shell.Editor.WorkOnMask(false);
+        };
+        // The mask, when there is one: a click paints on it, Shift+click turns it on or off.
+        var maskThumb = new Image { Stretch = Stretch.Uniform, Width = 40, Height = 30 };
+        RenderOptions.SetBitmapScalingMode(maskThumb, BitmapScalingMode.HighQuality);
+        var maskOff = new System.Windows.Shapes.Path { Data = Geometry.Parse("M0,0 L10,10 M10,0 L0,10"), Stretch = Stretch.Fill, Stroke = Ui.Brush("Danger"), StrokeThickness = 2, Margin = new Thickness(3), IsHitTestVisible = false };
+        var maskBox = new Border { Child = new Grid { Children = { maskThumb, maskOff } }, BorderThickness = new Thickness(1) };
+        var mask = new Button { Style = Ui.Style("IconBtn"), Width = double.NaN, Height = double.NaN, Margin = new Thickness(-2, 0, 6, 0), Padding = new Thickness(0), Focusable = false, VerticalAlignment = VerticalAlignment.Center, Content = maskBox }.Named("mask-" + id, "Mask", "The mask: black parts are hidden. Click to paint on it, Shift+click to turn it off or on.");
+        mask.On(async () =>
+        {
+            if (!shell.Ready()) return;
+            if (shell.Editor.Doc!.ActiveLayerId != id) await shell.Run("select_layer", new JsonObject { ["layer_id"] = id });
+            act(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? "mask.onOff" : "mask.add");
+        });
+        var holder = Ui.Table("30 50 Auto * Auto", "34", eye.At(), thumbBox.At(0, 1), mask.At(0, 2), words.At(0, 3), badge.At(0, 4));
+        var row = new Row { LayerId = id, Eye = eye, Thumb = thumb, ThumbBox = thumbBox, Mask = mask, MaskBox = maskBox, MaskThumb = maskThumb, MaskOff = maskOff, Words = words, Badge = badge, Holder = holder, Content = holder, ToolTip = "Drag to move the layer up or down. Double-click the name to rename it (F2)." };
         row.SetResourceReference(StyleProperty, typeof(ListBoxItem));
         ToolTipService.SetInitialShowDelay(row, 900);
         words.MouseLeftButtonDown += (_, e) =>
@@ -365,8 +391,30 @@ public sealed class LayersPanel : DockPanel
             r.Eye.Named("eye-" + l.Id, (l.Visible ? "Hide " : "Show ") + l.Name, l.Visible ? "Hide layer" : "Show layer");
             r.Shown = l.Visible;
         }
+        // A thicker line shows whether you paint on the layer or on its mask.
+        bool active = d.ActiveLayerId == l.Id;
+        Mark(r.ThumbBox, l.Mask is not null && active && !d.MaskActive);
+        Mark(r.MaskBox, active && d.MaskActive);
+        r.Mask.Visibility = l.Mask is null ? Visibility.Collapsed : Visibility.Visible;
+        r.MaskOff.Visibility = l.MaskOn ? Visibility.Collapsed : Visibility.Visible;
+        if (l.Mask is { } m && r.MaskVersion != m.Version)
+        {
+            r.MaskVersion = m.Version;
+            Picture(r.MaskThumb, d, m);
+        }
         if (r.Version == l.Version) return;
         r.Version = l.Version;
+        Picture(r.Thumb, d, l);
+    }
+
+    static void Mark(Border box, bool on)
+    {
+        box.BorderBrush = Ui.Brush(on ? "Link" : "InputLine");
+        box.BorderThickness = new Thickness(on ? 2 : 1);
+    }
+
+    static void Picture(Image at, ImageDocument d, Layer l)
+    {
         double s = Math.Min(80.0 / d.Width, 60.0 / d.Height);
         int w = Math.Max(1, (int)Math.Round(d.Width * s)), h = Math.Max(1, (int)Math.Round(d.Height * s));
         int level = s >= 1 ? 0 : Math.Max(0, (int)Math.Floor(Math.Log2(1 / s)));
@@ -376,8 +424,8 @@ public sealed class LayersPanel : DockPanel
         using (var surface = small.OpenSurface())
             surface.Canvas.DrawImage(image, new SKRect(0, 0, from.Width, from.Height), new SKRect(0, 0, w, h), new SKSamplingOptions(SKFilterMode.Linear), null);
         GC.KeepAlive(from);
-        r.Thumb.Source = PictureClipboard.ToBitmap(small);
-        (r.Thumb.Width, r.Thumb.Height) = (Math.Max(4, w / 2.0), Math.Max(4, h / 2.0));
+        at.Source = PictureClipboard.ToBitmap(small);
+        (at.Width, at.Height) = (Math.Max(4, w / 2.0), Math.Max(4, h / 2.0));
     }
 
     public void RenameActive()
@@ -388,7 +436,7 @@ public sealed class LayersPanel : DockPanel
     void Rename(Row row)
     {
         if (shell.Editor.Doc?.FindLayer(row.LayerId) is not { } layer) return;
-        var box = new TextBox { Text = layer.Name, MaxLength = 80, Padding = new Thickness(3, 1, 3, 1) }.Named("layer-rename", "Layer name").At(0, 2);
+        var box = new TextBox { Text = layer.Name, MaxLength = 80, Padding = new Thickness(3, 1, 3, 1) }.Named("layer-rename", "Layer name").At(0, 3);
         row.Words.Visibility = Visibility.Collapsed;
         row.Holder.Children.Add(box);
         bool done = false;

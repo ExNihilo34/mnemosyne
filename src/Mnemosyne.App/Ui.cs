@@ -152,6 +152,7 @@ public static class Icons
 
     public static readonly Geometry Fit = Lines("M4,9 V4 H9 M15,4 H20 V9 M20,15 V20 H15 M9,20 H4 V15"), Plus = Lines("M12,5 V19 M5,12 H19", 2.4), Minus = Lines("M5,12 H19", 2.4), Trash = Lines("M4,6.5 H20 M9,6.5 V4 H15 V6.5 M6,6.5 L7,20.5 H17 L18,6.5 M10,10.5 V16.5 M14,10.5 V16.5", 1.9),
         Copy = Lines("M9,9 H20 V20 H9 Z M15,9 V4 H4 V15 H9", 1.9), Up = Lines("M12,19 V5 M6,11 L12,5 L18,11", 2.2), Down = Lines("M12,5 V19 M6,13 L12,19 L18,13", 2.2),
+        Mask = Both(Lines("M3.5,5 H20.5 V19 H3.5 Z", 1.9), Solid("M12,8.2 A3.8,3.8 0 1 1 11.99,8.2 Z")),
         Eye = Both(Lines("M2.5,12 C6,6 18,6 21.5,12 C18,18 6,18 2.5,12 Z", 1.8), Solid("M12,9 A3,3 0 1 1 11.99,9 Z")), EyeOff = Lines("M2.5,12 C6,6 18,6 21.5,12 C18,18 6,18 2.5,12 Z M4,20 L20,4", 1.5),
         Refresh = Lines("M19.5,12 A7.5,7.5 0 1 1 16.8,6.2 M17.4,2.6 V7 H13", 2),
         Gear = Both(Lines("M12,8.6 A3.4,3.4 0 1 1 11.99,8.6 Z", 1.9), Lines("M12,2.8 V5.4 M12,18.6 V21.2 M2.8,12 H5.4 M18.6,12 H21.2 M5.5,5.5 L7.3,7.3 M16.7,16.7 L18.5,18.5 M5.5,18.5 L7.3,16.7 M16.7,7.3 L18.5,5.5", 2.4), Lines("M12,5.6 A6.4,6.4 0 1 1 11.99,5.6 Z", 1.7)),

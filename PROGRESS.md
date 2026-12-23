@@ -5,10 +5,10 @@ If you lose context or restart: read this file, check the clock, and continue fr
 ## Status
 
 - Started: Tuesday, December 22, 2026, 11:49 PM Pacific
-- Current version: 2.5.0 (native, C#)
-- Last stable version: 2.5.0
-- Counted runs so far: 6
-- Working on: Run 7 (layer masks)
+- Current version: 2.6.0 (native, C#)
+- Last stable version: 2.6.0
+- Counted runs so far: 7
+- Working on: Run 8 (Healing Brush)
 
 ## Backup of the old version (tested)
 
@@ -86,6 +86,7 @@ Status: ☐ not rebuilt yet, ☑ rebuilt and tested, ◐ rebuilt, partly tested.
 ### Layers
 - ☑ New, Duplicate, Delete, Via Copy, Via Cut, Arrange, Merge Down, Flatten
 - ☑ Show/hide, thumbnails, rename, 16 blend modes, opacity
+- ☑ Layer masks: paint, from a selection, turn off, invert, apply, delete, saved in projects (new in 2.6.0)
 
 ### Selections
 - ☑ All, Deselect, Inverse, Subject, Feather, Crop to Selection
@@ -152,7 +153,7 @@ How to run them: `scripts\test.ps1 -Window`. The window tests run on a hidden de
 ## Next ideas
 
 - Fonts shown in their own face
-- Layer masks, healing brush, reading Photoshop PSD files
+- Reading Photoshop PSD files
 
 ## Run log
 
@@ -241,3 +242,4 @@ Check the system clock before each run and during long ones. At 4:15 AM Pacific,
 Finish by 5:00 AM.
 ````
 | 6 | 2.5.0 | 2:16 AM to 2:38 AM | Light and Color window with looks for photos; the line at the bottom says what was done; steadier test robot | Stable: 272 unit tests and 36 window tests pass in one go on a busy PC, 1 skipped |
+| 7 | 2.6.0 | 2:26 AM to 2:47 AM | Layer masks: hide parts of a layer by painting, from a selection, or with Remove Background; saved in projects | Stable: 297 unit tests and 39 window tests pass in one go, 1 skipped |

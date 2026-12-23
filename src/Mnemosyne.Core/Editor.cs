@@ -139,6 +139,9 @@ public sealed partial class Editor
         return D.FindLayer(id) ?? throw new CommandException($"there is no layer with id \"{id}\"");
     }
 
+    /// <summary>For painting: without a layer_id it goes to the mask when you are working on that.</summary>
+    Layer PaintTarget(Args a) => a.Has("layer_id") ? Target(a) : D.PaintLayer;
+
     void Touch(Layer layer, IntRect area)
     {
         layer.MarkDirty(area);
@@ -325,16 +328,17 @@ public sealed partial class Editor
     {
         var d = D;
         if (ImageDocument.SizeProblem(w, h) is { } problem) throw new CommandException(problem);
-        var before = d.Layers.Select(l => (Layer: l, l.Pixels, l.Text)).ToList();
-        var after = d.Layers.Select(l => (Layer: l, Pixels: change(l.Pixels), Text: l.Text is { } t ? mapText(t) : null)).ToList();
+        var before = d.Layers.Select(l => (Layer: l, l.Pixels, Mask: l.Mask?.Pixels, l.Text)).ToList();
+        var after = d.Layers.Select(l => (Layer: l, Pixels: change(l.Pixels), Mask: l.Mask is { } m ? FillOutside(change(m.Pixels), m.Pixels) : null, Text: l.Text is { } t ? mapText(t) : null)).ToList();
         var (oldW, oldH, oldSelection) = (d.Width, d.Height, d.Selection);
-        void Apply(int nw, int nh, List<(Layer Layer, Raster Pixels, TextSettings? Text)> layers, Selection? selection)
+        void Apply(int nw, int nh, List<(Layer Layer, Raster Pixels, Raster? Mask, TextSettings? Text)> layers, Selection? selection)
         {
             d.Width = nw;
             d.Height = nh;
-            foreach (var (l, px, text) in layers)
+            foreach (var (l, px, mask, text) in layers)
             {
                 l.SetPixels(px);
+                if (mask is not null) l.Mask!.SetPixels(mask);
                 l.Text = text;
             }
             d.Selection = selection; // a selection doesn't survive a change of size
@@ -355,7 +359,7 @@ public sealed partial class Editor
     {
         var layer = D.ActiveLayer;
         var b = D.Selection?.Bounds ?? D.Bounds;
-        var full = Selection.Cut(layer.Pixels, D.Selection);
+        var full = Selection.Cut(layer.Shown, D.Selection);
         var piece = new Raster(b.W, b.H, clear: false);
         piece.WriteRegion(piece.Bounds(), full.CopyRegion(b));
         lastCopy = (b, b.W, b.H);

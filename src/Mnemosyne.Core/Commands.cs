@@ -42,7 +42,7 @@ public sealed partial class Editor
     static readonly HashSet<string> slow =
     [
         .. PixelOp.Names, "select_color", "fill_area", "feather_selection", "select_subject", "remove_background", "crop_image", "crop_to_selection", "resize_image",
-        "resize_canvas", "rotate_image", "flip_image", "flatten_image", "merge_down", "layer_via_copy", "select_polygon", "select_ellipse", "move_layer", "transform_layer", "draw_gradient",
+        "resize_canvas", "rotate_image", "flip_image", "flatten_image", "merge_down", "layer_via_copy", "add_layer_mask", "remove_layer_mask", "set_layer_mask", "invert_layer_mask", "select_polygon", "select_ellipse", "move_layer", "transform_layer", "draw_gradient",
     ];
 
     (CommandInfo, Args) Prepare(string name, JsonNode? args, CommandSource source)
@@ -51,6 +51,11 @@ public sealed partial class Editor
         if (source == CommandSource.Ai && !cmd.Ai) throw new CommandException($"\"{name}\" can't be used by the AI");
         if (cmd.NeedsDocument && Doc is null) throw new CommandException("no image is open");
         if (Busy) throw new CommandException($"Mnemosyne is still working on {BusyLabel}. Try again in a moment");
+        if (source == CommandSource.Ai && Doc is { MaskActive: true } d)
+        {
+            d.MaskActive = false; // the AI always means the layer
+            Notify(Change.Layers);
+        }
         return (cmd, new Args(Validator.Check(cmd.Params, args)));
     }
 
@@ -187,10 +192,7 @@ public sealed partial class Editor
             ["duplicate_layer"] = a =>
             {
                 var from = Target(a);
-                var copy = new Layer(NameOr(a, $"{from.Name} copy"), from.Pixels.Clone())
-                {
-                    Opacity = from.Opacity, BlendMode = from.BlendMode, Visible = from.Visible, Text = from.Text,
-                };
+                var copy = from.Copy(NameOr(a, $"{from.Name} copy"));
                 Insert(copy, D.IndexOf(from.Id) + 1, "Duplicate Layer");
                 return Ok(("layer_id", copy.Id), ("name", copy.Name));
             },
@@ -201,7 +203,7 @@ public sealed partial class Editor
                 string label = cut ? "Layer via Cut" : "Layer via Copy";
                 return History.Grouped(label, () =>
                 {
-                    var layer = new Layer(NameOr(a, cut ? "Cut layer" : "Copied layer"), Selection.Cut(from.Pixels, D.Selection));
+                    var layer = new Layer(NameOr(a, cut ? "Cut layer" : "Copied layer"), Selection.Cut(from.Shown, D.Selection));
                     if (cut) Paint(from, "Cut", Clear);
                     Insert(layer, D.IndexOf(from.Id) + 1, label);
                     return Ok(("layer_id", layer.Id), ("name", layer.Name));
@@ -215,10 +217,11 @@ public sealed partial class Editor
                 var below = D.Layers[i - 1];
                 return History.Grouped("Merge Down", () =>
                 {
+                    MergeMask(below, "Merge Down");
                     if (top.Visible)
                         PaintWith(below, "Merge Down", c =>
                         {
-                            using var img = top.Pixels.AsImage();
+                            using var img = top.Shown.AsImage();
                             using var paint = ImageDocument.LayerPaint(top);
                             c.DrawImage(img, 0, 0, SKSamplingOptions.Default, paint);
                         }, clip: false);
@@ -253,7 +256,7 @@ public sealed partial class Editor
             // ---------- painting ----------
             ["fill_layer"] = a =>
             {
-                PaintWith(Target(a), "Fill", c =>
+                PaintWith(PaintTarget(a), "Fill", c =>
                 {
                     using var p = FillPaint(a, a.Color("color"));
                     c.DrawPaint(p);
@@ -262,7 +265,9 @@ public sealed partial class Editor
             },
             ["clear_layer"] = a =>
             {
-                Paint(Target(a), "Clear Layer", Clear);
+                var target = PaintTarget(a);
+                if (target.IsMask) PaintWith(target, "Hide", c => c.DrawColor(SKColors.Black)); // on a mask, clearing means hiding
+                else Paint(target, "Clear Layer", Clear);
                 return null;
             },
             ["draw_rectangle"] = a =>
@@ -314,7 +319,7 @@ public sealed partial class Editor
             },
             ["fill_area"] = a =>
             {
-                var layer = Target(a);
+                var layer = PaintTarget(a);
                 var source = a.Flag("sample_all_layers") ? D.Composite() : layer.Pixels;
                 var mask = Selection.ColorRange(PixelBuffer.Read(source, source.Bounds()), a.Int("x"), a.Int("y"), a.Num("tolerance", 32), a.Flag("contiguous", true));
                 if (Selection.From(mask) is not { } found) return null;
@@ -370,7 +375,7 @@ public sealed partial class Editor
             },
             ["select_color"] = a =>
             {
-                var source = a.Flag("sample_all_layers") ? D.Composite() : Target(a).Pixels;
+                var source = a.Flag("sample_all_layers") ? D.Composite() : Target(a).Shown;
                 return Select(Selection.ColorRange(PixelBuffer.Read(source, source.Bounds()), (int)Math.Floor(a.Num("x")), (int)Math.Floor(a.Num("y")), a.Num("tolerance", 32), a.Flag("contiguous", true)), a, "Magic Wand");
             },
             ["feather_selection"] = a =>
@@ -382,7 +387,7 @@ public sealed partial class Editor
             },
             ["select_subject"] = a =>
             {
-                var source = a.Flag("sample_all_layers", true) ? D.Composite() : D.ActiveLayer.Pixels;
+                var source = a.Flag("sample_all_layers", true) ? D.Composite() : D.ActiveLayer.Shown;
                 var (mask, _) = Selection.Background(PixelBuffer.Read(source, source.Bounds()), a.Num("tolerance", 32));
                 var sel = Selection.From(Selection.Combine(D.Selection, Selection.Invert(mask), a.Text("mode", "replace")));
                 if (sel is null) throw new CommandException("couldn't find a subject: the whole image looks like background");
@@ -438,14 +443,27 @@ public sealed partial class Editor
                 var (mask, fraction) = Selection.Background(PixelBuffer.Read(layer.Pixels, layer.Pixels.Bounds()), a.Num("tolerance", 32));
                 if (fraction > 0.97) throw new CommandException("almost everything looks like background. Try a lower tolerance.");
                 var soft = Selection.Feather(mask, a.Num("softness", 1));
+                if (a.Flag("as_mask"))
+                {
+                    // Hidden instead of erased, so it can come back. What was hidden already stays hidden.
+                    var (old, sel, width) = (layer.Mask?.Pixels, D.Selection?.Mask.Data, D.Width);
+                    var next = NewMask(i =>
+                    {
+                        int keep = 255 - (sel is null ? soft.Data[i] : soft.Data[i] * sel[i] / 255);
+                        return (byte)(old is null ? keep : keep * old.Pixel(i % width, i / width).G / 255);
+                    });
+                    SetMask(layer, next, true, "Remove Background");
+                    return Ok(("removed_percent", Math.Round(fraction * 100)));
+                }
                 Paint(layer, "Remove Background", (px, area) => EraseThrough(px, area, soft));
                 return Ok(("removed_percent", Math.Round(fraction * 100)));
             },
         };
+        AddMaskCommands(h);
         foreach (string op in PixelOp.Names)
             h[op] = a =>
             {
-                ApplyOp(Target(a), PixelOp.Create(op, a));
+                ApplyOp(op == "invert_colors" ? PaintTarget(a) : Target(a), PixelOp.Create(op, a));
                 return null;
             };
         return h;
@@ -558,7 +576,7 @@ public sealed partial class Editor
         var offsets = stops.Select(s => s.Offset).ToArray();
         float reach = Math.Max(1, SKPoint.Distance(start, end));
         bool rect = a.Has("x") && a.Has("y") && a.Has("width") && a.Has("height");
-        PaintWith(Target(a), "Gradient", c =>
+        PaintWith(PaintTarget(a), "Gradient", c =>
         {
             using var shader = a.Text("type") == "radial"
                 ? SKShader.CreateRadialGradient(start, reach, colors, offsets, SKShaderTileMode.Clamp)
@@ -574,7 +592,7 @@ public sealed partial class Editor
 
     JsonObject? RunStroke(Args a, string label, StrokeSettings settings)
     {
-        var session = new StrokeSession(Target(a), D.Selection, settings with { Size = a.Num("size", 20), Hardness = a.Num("hardness", 0.8), Opacity = a.Num("opacity", 1) });
+        var session = new StrokeSession(PaintTarget(a), D.Selection, settings with { Size = a.Num("size", 20), Hardness = a.Num("hardness", 0.8), Opacity = a.Num("opacity", 1) });
         foreach (var (x, y) in a.Points("points")) session.Add(x, y);
         CommitStroke(session, label);
         return null;
@@ -688,7 +706,7 @@ public sealed partial class Editor
     public (byte R, byte G, byte B, byte A) SampleColor(int x, int y, Layer? only = null)
     {
         if (!D.Bounds.Contains(x, y)) throw new CommandException("that point is outside the image");
-        return only is not null ? only.Pixels.Pixel(x, y) : D.Composite(new IntRect(x, y, 1, 1)).Pixel(0, 0);
+        return only is not null ? only.Shown.Pixel(x, y) : D.Composite(new IntRect(x, y, 1, 1)).Pixel(0, 0);
     }
 
     // ---------- moving, cropping, turning ----------
@@ -698,21 +716,23 @@ public sealed partial class Editor
         var layer = Target(a);
         int dx = a.Int("dx"), dy = a.Int("dy");
         if (D.Selection is not { } sel)
-        {
-            if (layer.Text is { } t)
+            return History.Grouped<JsonObject?>("Move", () =>
             {
-                // Words stay editable when they move.
-                SetText(layer, t with { X = t.X + dx, Y = t.Y + dy }, "Move");
+                MoveMask(layer, Placement.None with { Dx = dx, Dy = dy }, D.Bounds, "Move");
+                if (layer.Text is { } t)
+                {
+                    // Words stay editable when they move.
+                    SetText(layer, t with { X = t.X + dx, Y = t.Y + dy }, "Move");
+                    return null;
+                }
+                var old = layer.Pixels.Clone();
+                Paint(layer, "Move", (px, area) =>
+                {
+                    Clear(px, area);
+                    CopyInto(old, px, dx, dy);
+                });
                 return null;
-            }
-            var old = layer.Pixels.Clone();
-            Paint(layer, "Move", (px, area) =>
-            {
-                Clear(px, area);
-                CopyInto(old, px, dx, dy);
             });
-            return null;
-        }
         return History.Grouped<JsonObject?>("Move", () =>
         {
             var piece = Selection.Cut(layer.Pixels, sel);
@@ -753,6 +773,17 @@ public sealed partial class Editor
         if (Math.Abs(how.ScaleX) < 0.001 || Math.Abs(how.ScaleY) < 0.001) throw new CommandException("scale_x and scale_y can't be 0");
         if (PieceToTransform(layer) is not var (piece, box)) throw new CommandException(D.Selection is null ? "there is nothing on this layer" : "nothing on this layer is selected");
         if (how == Placement.None) return null;
+        if (D.Selection is null && layer.Mask is not null)
+            return History.Grouped("Free Transform", () =>
+            {
+                MoveMask(layer, how, box, "Free Transform");
+                return TransformPiece(layer, how, piece, box);
+            });
+        return TransformPiece(layer, how, piece, box);
+    }
+
+    JsonObject? TransformPiece(Layer layer, Placement how, Raster piece, IntRect box)
+    {
         if (D.Selection is null && layer.Text is { } t && how.ScaleX == how.ScaleY && how.Angle % 360 == 0 && t.Size * how.ScaleX is >= 1 and <= 2000)
         {
             // Words that only get bigger or smaller stay editable.

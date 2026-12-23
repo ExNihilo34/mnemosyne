@@ -2,6 +2,13 @@
 
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+## 2.6.0 (2026-12-23)
+- **Layer masks**: hide parts of a layer without erasing them. Click the mask button in the Layers panel and paint: black hides, white brings back. Select something first and only that part stays visible. Shift+click the mask to turn it off for a moment.
+- The colors switch to black and white while you work on a mask, and your own colors come back afterwards.
+- **Remove Background** can now hide the background with a mask, so you can bring parts back with the brush.
+- Masks move, turn and resize along with their layer, and are saved in .mnem projects. (Version 1 can still open such a project, but shows the whole layer.)
+- The AI Assistant and the Claude app can add, turn off, invert and remove masks.
+
 ## 2.5.0 (2026-12-23)
 - **Light and Color** (Image menu, Ctrl+Shift+A): one window with what a photo needs most: brightness, contrast, bright parts, dark parts, warmth, tint and vividness. Making a photo brighter doesn't burn out the bright parts.
 - **Ready-made looks** in that window: Brighter, Vivid, Warm evening, Cool morning, Soft and faded, Dark and moody, Black and white. A look only sets the sliders, so you can fine-tune it.

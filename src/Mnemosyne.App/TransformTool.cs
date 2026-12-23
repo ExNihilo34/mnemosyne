@@ -68,6 +68,7 @@ public sealed class TransformTool : Tool
             return false;
         }
         var rest = Doc.Selection is { } sel ? Selection.Cut(layer.Pixels, Selection.From(Selection.Invert(sel.Mask))) : null;
+        if (rest is null && layer.Mask is not null) piece = layer.Shown.Part(box); // the mask goes along
         (work, how, cursor) = (new Work(layer, new Layer("piece", piece), box, rest), Placement.None, Cursors.SizeAll);
         // Everything you can grab has to be on screen.
         var p = Screen();
@@ -164,7 +165,7 @@ public sealed class TransformTool : Tool
             var place = SKMatrix.Concat(how.Matrix(w.Box), SKMatrix.Concat(SKMatrix.CreateTranslation(w.Box.X, w.Box.Y), SKMatrix.CreateScale(w.Box.W / (float)px.Width, w.Box.H / (float)px.Height)));
             part = new PreviewPart(px, 0, 0, 1, place);
         }
-        View.Preview = new LayerPreview(w.Layer.Id, w.Rest is { } rest ? [new PreviewPart(rest, 0, 0, 1), part] : [part]);
+        View.Preview = new LayerPreview(w.Layer.Id, w.Rest is { } rest ? [new PreviewPart(rest, 0, 0, 1), part] : [part], UnderMask: w.Rest is not null);
         View.Overlay.InvalidateVisual();
     }
 

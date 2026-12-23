@@ -11,6 +11,7 @@ Mnemosyne is a native Windows program: it opens in under a second and has no web
 - Open PNG, JPG, WebP, GIF and BMP pictures (or drop them on the window) and save as PNG, JPG or WebP
 - **Mnemosyne projects (.mnem)** keep layers, editable text, blend modes and opacity. Projects from version 1 open as before.
 - **Layers** with 16 blend modes, opacity, duplicate, merge and flatten. Drag a layer up or down to change what is in front, or right-click it.
+- **Layer masks**: hide parts of a layer by painting on its mask, and bring them back any time
 - **Free Transform** (Ctrl+T): resize, turn, stretch or mirror a layer or a selected part, with the mouse or exact numbers
 - **Tools**: Move, Marquee, Lasso, Magic Wand, Crop, Eyedropper, Brush, Clone Stamp, Eraser, Gradient, Paint Bucket, Type, Shape, Hand and Zoom
 - **Selections**: painting, filters and adjustments stay inside them. Add with Shift, subtract with Alt, feather, inverse, select the subject.
@@ -116,7 +117,7 @@ GitHub runs the quick tests before it builds a setup file, and scans every uploa
 | 0.1 to 0.9 | Foundation, AI, editing tools, selections and filters, text and projects, Claude app link, installer |
 | 1.0, 1.1 | First public release; Levels and Curves |
 | **2.0** | **Rebuilt as a native Windows program: faster, safer, Clone Stamp, live previews** |
-| 2.x (next) | Layer masks, healing brush, Photoshop (.psd) files |
+| 2.x (next) | Healing brush, Photoshop (.psd) files |
 
 ## Licence
 

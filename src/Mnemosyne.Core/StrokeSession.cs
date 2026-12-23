@@ -47,7 +47,8 @@ public sealed class StrokeSession
         this.layer = layer;
         px = layer.Pixels;
         this.selection = selection;
-        s = settings;
+        // On a mask, erasing means hiding.
+        s = layer.IsMask && settings.Kind == StrokeKind.Erase ? settings with { Kind = StrokeKind.Paint, Color = SKColors.Black } : settings;
         radius = Math.Max(0.5, s.Size / 2);
         crisp = s.Hardness >= 0.99 || s.Size < 3;
         spacing = Math.Max(0.5, s.Size * 0.12);

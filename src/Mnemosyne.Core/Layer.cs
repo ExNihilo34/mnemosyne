@@ -33,6 +33,20 @@ public sealed class Layer
     public TextSettings? Text { get; set; }
     public Raster Pixels { get; private set; }
 
+    /// <summary>
+    /// A grey picture as big as the layer: black hides the layer there, white shows it. Null = nothing is hidden.
+    /// It is a layer itself, so every way of painting works on it too.
+    /// </summary>
+    public Layer? Mask { get; private set; }
+    /// <summary>False = the mask is kept, but hides nothing for now.</summary>
+    public bool MaskOn { get; private set; } = true;
+    /// <summary>This is the mask of another layer.</summary>
+    public bool IsMask => owner is not null;
+
+    Layer? owner; // for a mask: the layer it hides parts of
+    Raster? shown; // the pixels with the hidden parts taken out
+    IntRect shownDirty;
+
     readonly object mipLock = new();
     readonly List<Raster> mips = []; // half size, quarter size, ... for smooth and quick zoomed-out views
     IntRect mipDirty;
@@ -55,28 +69,95 @@ public sealed class Layer
             Pixels = pixels;
             mips.Clear();
             mipDirty = default;
+            shown = null;
             Version++;
         }
+        owner?.MarkDirty(owner.Pixels.Bounds());
+    }
+
+    public void SetMask(Layer? mask, bool on = true)
+    {
+        lock (mipLock)
+        {
+            (Mask, MaskOn) = (mask, on);
+            if (mask is not null) mask.owner = this;
+            mips.Clear();
+            mipDirty = default;
+            shown = null;
+            Version++;
+        }
+    }
+
+    /// <summary>The layer as it looks: its pixels without what the mask hides.</summary>
+    public Raster Shown
+    {
+        get
+        {
+            lock (mipLock) return ShownNow();
+        }
+    }
+
+    Raster ShownNow()
+    {
+        if (!MaskOn || Mask?.Pixels is not { } mask || mask.Width != Pixels.Width || mask.Height != Pixels.Height) return Pixels;
+        if (shown is null)
+        {
+            shown = new Raster(Pixels.Width, Pixels.Height, clear: false);
+            shownDirty = shown.Bounds();
+        }
+        if (!shownDirty.IsEmpty) Hide(Pixels, mask, shown, shownDirty);
+        shownDirty = default;
+        return shown;
+    }
+
+    static void Hide(Raster from, Raster mask, Raster to, IntRect r) => Par.Rows(r.H, (y0, y1) =>
+    {
+        for (int y = r.Y + y0; y < r.Y + y1; y++)
+        {
+            var s = from.Data.AsSpan(y * from.Stride + r.X * 4, r.W * 4);
+            var m = mask.Data.AsSpan(y * mask.Stride + r.X * 4, r.W * 4);
+            var d = to.Data.AsSpan(y * to.Stride + r.X * 4, r.W * 4);
+            for (int i = 0; i < d.Length; i += 4)
+            {
+                int v = (m[i] * 29 + m[i + 1] * 150 + m[i + 2] * 77 + 128) >> 8; // how bright the mask is there
+                d[i] = (byte)((s[i] * v + 127) / 255);
+                d[i + 1] = (byte)((s[i + 1] * v + 127) / 255);
+                d[i + 2] = (byte)((s[i + 2] * v + 127) / 255);
+                d[i + 3] = (byte)((s[i + 3] * v + 127) / 255);
+            }
+        }
+    });
+
+    /// <summary>A layer with the same content, sharing nothing with this one.</summary>
+    public Layer Copy(string? name = null)
+    {
+        var copy = new Layer(name ?? Name, Pixels.Clone()) { Visible = Visible, Opacity = Opacity, BlendMode = BlendMode, Text = Text };
+        if (Mask is { } m) copy.SetMask(new Layer(m.Name, m.Pixels.Clone()), MaskOn);
+        return copy;
     }
 
     public void MarkDirty(IntRect r)
     {
         lock (mipLock)
         {
-            mipDirty = mipDirty.Union(r.Intersect(new IntRect(0, 0, Pixels.Width, Pixels.Height)));
+            r = r.Intersect(Pixels.Bounds());
+            mipDirty = mipDirty.Union(r);
+            shownDirty = shownDirty.Union(r);
             Version++;
         }
+        owner?.MarkDirty(r);
     }
 
-    /// <summary>The layer at 1/2^level of its size (level 0 is the layer itself).</summary>
+    /// <summary>The layer as it looks, at 1/2^level of its size.</summary>
     public Raster Mip(int level)
     {
-        if (level <= 0) return Pixels;
+        if (level <= 0) return Shown;
         lock (mipLock)
         {
+            var full = ShownNow();
             if (!mipDirty.IsEmpty)
             {
-                var src = Pixels;
+                var src = full;
                 var dirty = mipDirty;
                 foreach (var m in mips)
                 {
@@ -89,7 +170,7 @@ public sealed class Layer
             }
             while (mips.Count < level)
             {
-                var src = mips.Count == 0 ? Pixels : mips[^1];
+                var src = mips.Count == 0 ? full : mips[^1];
                 var m = new Raster((src.Width + 1) / 2, (src.Height + 1) / 2, clear: false);
                 Halve(src, m, new IntRect(0, 0, m.Width, m.Height));
                 mips.Add(m);

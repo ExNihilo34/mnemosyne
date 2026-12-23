@@ -21,7 +21,7 @@ public sealed partial class MainWindow
     bool altUsed;
     (WindowState State, WindowStyle Style)? fullScreen;
 
-    enum Needs { Nothing, Image, Selection, Undo, Redo, LayerBelow, KeptWork }
+    enum Needs { Nothing, Image, Selection, Undo, Redo, LayerBelow, KeptWork, Mask, NoMask, NoMaskSelection }
 
     // ---------- the menus ----------
 
@@ -86,6 +86,8 @@ public sealed partial class MainWindow
             Sub("Image _Rotation", M("_180°", "image.rotate180", "", img), M("_90° Clockwise", "image.rotate90", "", img), M("90° _Counter Clockwise", "image.rotate270", "", img), Line(), M("Flip _Horizontal", "image.flipH", "", img), M("Flip _Vertical", "image.flipV", "", img))));
         bar.Items.Add(Top("_Layer", M("_New Layer", "layer.new", "Ctrl+Shift+N", img), M("_Duplicate Layer", "layer.duplicate", "", img), M("Dele_te Layer", "layer.delete", "", img), M("_Rename Layer...", "layer.rename", "F2", img), Line(),
             M("Layer via _Copy", "layer.viaCopy", "Ctrl+J", img), M("Layer via C_ut", "layer.viaCut", "Ctrl+Shift+J", img), Line(),
+            Sub("Layer Mas_k", M("_Add Mask", "mask.add", "", Needs.NoMask), M("Add Mask That _Hides the Selection", "mask.hideSelection", "", Needs.NoMaskSelection), M("_Paint on the Mask", "mask.paint", "", Needs.Mask), Line(),
+                M("Turn Mask _Off", "mask.onOff", "", Needs.Mask), M("_Invert Mask", "mask.invert", "", Needs.Mask), Line(), M("_Erase the Hidden Parts (Apply Mask)", "mask.apply", "", Needs.Mask), M("_Delete Mask", "mask.delete", "", Needs.Mask)),
             Sub("_Arrange", M("Bring to _Front", "layer.top", "Ctrl+Shift+]", img), M("Bring F_orward", "layer.up", "Ctrl+]", img), M("Send _Backward", "layer.down", "Ctrl+[", img), M("Send to Bac_k", "layer.bottom", "Ctrl+Shift+[", img)),
             M("_Merge Down", "layer.mergeDown", "Ctrl+E", Needs.LayerBelow), M("_Flatten Image", "layer.flatten", "", img)));
         bar.Items.Add(Top("_Select", M("_All", "select.all", "Ctrl+A", img), M("_Deselect", "select.none", "Ctrl+D", sel), M("_Inverse", "select.inverse", "Ctrl+Shift+I", sel), M("_Subject", "select.subject", "", img), Line(), M("_Feather...", "select.feather", "Shift+F6", sel), M("_Crop to Selection", "select.crop", "", sel)));
@@ -143,12 +145,15 @@ public sealed partial class MainWindow
         {
             item.IsEnabled = free && needs switch
             {
-                Needs.Selection => d!.Selection is not null, Needs.Undo => Editor.History.UndoLabel is not null, Needs.Redo => Editor.History.RedoLabel is not null, Needs.LayerBelow => d!.IndexOf(d.ActiveLayer.Id) > 0, _ => true,
+                Needs.Selection => d!.Selection is not null, Needs.Undo => Editor.History.UndoLabel is not null, Needs.Redo => Editor.History.RedoLabel is not null, Needs.LayerBelow => d!.IndexOf(d.ActiveLayer.Id) > 0,
+                Needs.Mask => d!.ActiveLayer.Mask is not null, Needs.NoMask => d!.ActiveLayer.Mask is null, Needs.NoMaskSelection => d!.ActiveLayer.Mask is null && d.Selection is not null, _ => true,
             };
             if (needs == Needs.KeptWork) item.IsEnabled = kept.Count > 0 && !Editor.Busy;
             if (needs == Needs.Undo) item.Header = "_Undo" + (Editor.History.UndoLabel is { } u ? " " + u.Replace("_", "__") : "");
             if (needs == Needs.Redo) item.Header = "_Redo" + (Editor.History.RedoLabel is { } r ? " " + r.Replace("_", "__") : "");
         }
+        menuItems["mask.onOff"].Header = d?.ActiveLayer is { Mask: not null, MaskOn: false } ? "Turn Mask _On" : "Turn Mask _Off";
+        menuItems["mask.paint"].Header = d?.MaskActive == true ? "_Paint on the Layer Again" : "_Paint on the Mask";
     }
 
     // ---------- the keyboard ----------
@@ -332,7 +337,7 @@ public sealed partial class MainWindow
             ["adjust.posterize"] = () => Adjustment("Posterize", "adjust_posterize", [Slide("levels", "Levels", 2, 32, 4)]),
             ["adjust.threshold"] = () => Adjustment("Threshold", "adjust_threshold", [Slide("level", "Level", 1, 255, 128)]),
             ["image.autoTone"] = Cmd("auto_tone"),
-            ["image.removeBackground"] = () => Adjustment("Remove Background", "remove_background", [Slide("tolerance", "Tolerance (how much may change in color)", 1, 150, 32)]),
+            ["image.removeBackground"] = () => Adjustment("Remove Background", "remove_background", [Slide("tolerance", "Tolerance (how much may change in color)", 1, 150, 32), new CheckField("as_mask", "Hide it with a mask, so you can bring parts back", false)]),
             ["image.size"] = ImageSize,
             ["image.canvasSize"] = CanvasSize,
             ["image.crop"] = () =>
@@ -357,6 +362,21 @@ public sealed partial class MainWindow
             {
                 if (Ready()) layersPanel.RenameActive();
             },
+            ["mask.add"] = () => _ = AddMask(),
+            ["mask.hideSelection"] = () => _ = AddMask("outside_selection"),
+            ["mask.paint"] = () =>
+            {
+                if (!Ready()) return;
+                if (Editor.Doc!.MaskActive) Editor.WorkOnMask(false);
+                else PaintOnMask();
+            },
+            ["mask.onOff"] = () =>
+            {
+                if (Ready()) _ = Run("set_layer_mask", J(("on", !Editor.Doc!.ActiveLayer.MaskOn)));
+            },
+            ["mask.invert"] = Cmd("invert_layer_mask"),
+            ["mask.apply"] = Cmd("remove_layer_mask", ("apply", true)),
+            ["mask.delete"] = Cmd("remove_layer_mask"),
             ["layer.viaCopy"] = Cmd("layer_via_copy"),
             ["layer.viaCut"] = Cmd("layer_via_copy", ("cut", true)),
             ["layer.up"] = Cmd("move_layer_in_stack", ("direction", "up")),
@@ -558,6 +578,31 @@ public sealed partial class MainWindow
         var (mask, _) = Selection.Background(b, tolerance);
         for (int i = 0; i < mask.Data.Length; i++)
             if (mask.Data[i] != 0) b.Data[i * 4 + 3] = 0;
+    }
+
+    /// <summary>Gives the active layer a mask, ready to paint on.</summary>
+    async Task AddMask(string? show = null)
+    {
+        if (!Ready()) return;
+        if (Editor.Doc!.ActiveLayer.Mask is null)
+        {
+            bool part = Editor.Doc.Selection is not null;
+            if (await Run("add_layer_mask", show is null ? null : J(("show", show))) is null) return;
+            if (part)
+            {
+                Editor.WorkOnMask(true);
+                Status("The rest of the layer is hidden, not erased. Paint on the mask with white to bring parts back.");
+                return;
+            }
+        }
+        PaintOnMask();
+    }
+
+    void PaintOnMask()
+    {
+        Editor.WorkOnMask(true);
+        if (!ActiveTool.PaintsOnMask) SelectTool("brush");
+        Status("Paint with black to hide parts of the layer. White brings them back.");
     }
 
     /// <summary>Puts a dialog at the right edge of the picture, so it covers as little as possible.</summary>

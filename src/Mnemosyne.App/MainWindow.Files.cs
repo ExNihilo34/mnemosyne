@@ -257,7 +257,7 @@ public sealed partial class MainWindow
     /// <summary>A copy that can be written in the background while you keep working.</summary>
     static ImageDocument Snapshot(ImageDocument d)
     {
-        var layers = d.Layers.Select(l => new Layer(l.Name, l.Pixels.Clone()) { Visible = l.Visible, Opacity = l.Opacity, BlendMode = l.BlendMode, Text = l.Text }).ToList();
+        var layers = d.Layers.Select(l => l.Copy()).ToList();
         return new ImageDocument(d.Width, d.Height, d.Name, layers, d.IndexOf(d.ActiveLayer.Id));
     }
 

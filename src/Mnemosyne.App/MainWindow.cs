@@ -132,7 +132,7 @@ public sealed partial class MainWindow : Window, IShell
         colorPanel = new ColorPanel(this, Palette);
         layersPanel = new LayersPanel(this, Do);
         aiPanel = new AiPanel(this, store, assistant, () => Do("ai.settings"));
-        RightClick(layersPanel.Rows, "edit.transform", "layer.rename", "layer.duplicate", "layer.delete", "-", "layer.top", "layer.up", "layer.down", "layer.bottom", "-", "layer.mergeDown", "layer.flatten");
+        RightClick(layersPanel.Rows, "edit.transform", "layer.rename", "layer.duplicate", "layer.delete", "-", "mask.add=Add _Mask", "mask.onOff", "mask.delete=Delete Mas_k", "-", "layer.top", "layer.up", "layer.down", "layer.bottom", "-", "layer.mergeDown", "layer.flatten");
         RightClick(View, "edit.undo", "-", "edit.cut", "edit.copy", "edit.paste", "edit.transform", "-", "select.all=Select _All", "select.none", "select.inverse=_Invert Selection", "select.crop", "layer.viaCopy", "-", "view.fit", "view.actual");
         (colorBox, layersBox, aiBox) = (Box(colorPanel), Box(layersPanel), Box(aiPanel));
 
@@ -290,8 +290,7 @@ public sealed partial class MainWindow : Window, IShell
     {
         var tool = ActiveTool;
         toolName.Text = tool.Name;
-        hint.Text = tool.Hint;
-        hint.ToolTip = tool.Hint;
+        ShowHint();
         optionRow.Children.Clear();
         optionUpdates.Clear();
         foreach (var o in tool.Options) optionRow.Children.Add(MakeOption(o));
@@ -501,6 +500,35 @@ public sealed partial class MainWindow : Window, IShell
     void OnEditorChanged(Change change, IntRect area)
     {
         if ((change & (Change.Title | Change.Document | Change.Size | Change.History)) != 0) UpdateDocumentState();
+        if ((change & (Change.Layers | Change.Document)) != 0) ShowMaskState();
+    }
+
+    (string Front, string Back)? otherColors; // the colors to go back to after working on a mask
+
+    /// <summary>On a mask you paint with black and white, so the colors change along, and the hint says what they do.</summary>
+    void ShowMaskState()
+    {
+        bool on = Editor.Doc?.MaskActive == true;
+        if (on != otherColors is not null)
+        {
+            if (on)
+            {
+                otherColors = (Palette.Foreground, Palette.Background);
+                Palette.Reset();
+            }
+            else
+            {
+                Palette.Set(otherColors!.Value.Front, otherColors.Value.Back);
+                otherColors = null;
+            }
+        }
+        ShowHint();
+    }
+
+    void ShowHint()
+    {
+        string words = Editor.Doc?.MaskActive == true && ActiveTool.PaintsOnMask ? "You are working on the mask: black hides, white shows. X swaps them. To go back, click the layer's own picture." : ActiveTool.Hint;
+        if (hint.Text != words) (hint.Text, hint.ToolTip) = (words, words);
     }
 
     void UpdateDocumentState()

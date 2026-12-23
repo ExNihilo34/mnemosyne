@@ -963,6 +963,91 @@
   }
  },
  {
+  "name": "add_layer_mask",
+  "label": "Add Mask",
+  "ai": true,
+  "description": "Gives a layer a mask, which hides parts of it without erasing them. With a selection, only the selected part stays visible (and the selection goes away). Good for blending pictures: a person can later paint on the mask to bring parts back.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "show": {
+     "type": "string",
+     "enum": [
+      "all",
+      "selection",
+      "outside_selection"
+     ],
+     "description": "What stays visible. Default: the selection if there is one, otherwise everything."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Which layer. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "remove_layer_mask",
+  "label": "Delete Mask",
+  "ai": true,
+  "description": "Removes the mask of a layer. What it hid shows again, or with apply true the hidden parts are erased for good.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "apply": {
+     "type": "boolean",
+     "description": "true = erase what the mask hides. Default false."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Which layer. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "set_layer_mask",
+  "label": "Turn Mask On or Off",
+  "ai": true,
+  "description": "Turns the mask of a layer off (everything shows for now) or on again.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "boolean",
+     "description": "true = the mask hides parts, false = everything shows."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Which layer. Leave out to use the active layer."
+    }
+   },
+   "required": ["on"],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "invert_layer_mask",
+  "label": "Invert Mask",
+  "ai": true,
+  "description": "Swaps what the mask of a layer hides and shows.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "layer_id": {
+     "type": "string",
+     "description": "Which layer. Leave out to use the active layer."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
   "name": "duplicate_layer",
   "label": "Duplicate Layer",
   "ai": true,
@@ -1886,6 +1971,10 @@
      "minimum": 0,
      "maximum": 20,
      "description": "Edge softness in pixels. Default 1."
+    },
+    "as_mask": {
+     "type": "boolean",
+     "description": "true = hide the background with a mask, so it can come back later. false (default) = erase it."
     },
     "layer_id": {
      "type": "string",

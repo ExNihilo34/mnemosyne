@@ -7,6 +7,7 @@ namespace Mnemosyne.Core;
 /// <summary>
 /// Reads and writes .mnem project files, which keep every layer editable. The format is the same as in
 /// Mnemosyne 0.1 to 1.1: JSON with one PNG picture per layer, so old files open and new files open in 1.x too.
+/// Layers with a mask have a second picture; 1.x doesn't know masks and shows the whole layer.
 /// </summary>
 public static class ProjectFile
 {
@@ -18,8 +19,9 @@ public static class ProjectFile
     public static byte[] Write(ImageDocument doc, int compression = 6)
     {
         var layers = doc.Layers.ToArray();
-        var pictures = new string[layers.Length];
-        Parallel.For(0, layers.Length, i => pictures[i] = "data:image/png;base64," + Convert.ToBase64String(ImageFiles.EncodePng(layers[i].Pixels, compression)));
+        string Picture(Layer? l) => l is null ? "" : Url + Convert.ToBase64String(ImageFiles.EncodePng(l.Pixels, compression));
+        var pictures = new string[layers.Length * 2]; // every layer, then its mask
+        Parallel.For(0, pictures.Length, i => pictures[i] = Picture(i % 2 == 0 ? layers[i / 2] : layers[i / 2].Mask));
         // Written by hand, because the pictures can be longer than the JSON writer allows.
         var json = new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         using var stream = new MemoryStream();
@@ -40,7 +42,12 @@ public static class ProjectFile
             Add(i == 0 ? "" : ",");
             Add(head.ToJsonString(json)[..^1]);
             Add(",\"png\":\"");
-            Add(pictures[i]);
+            Add(pictures[i * 2]);
+            if (l.Mask is not null)
+            {
+                Add($"\",\"mask_on\":{(l.MaskOn ? "true" : "false")},\"mask\":\"");
+                Add(pictures[i * 2 + 1]);
+            }
             Add("\"}");
         }
         Add("]}");
@@ -80,26 +87,29 @@ public static class ProjectFile
         }
     }
 
-    static Layer ReadLayer(JsonObject o, int w, int h)
+    const string Url = "data:image/png;base64,";
+
+    static Raster ReadPicture(string url, int w, int h)
     {
-        string url = o["png"]?.GetValue<string>() ?? "";
-        const string start = "data:image/png;base64,";
         Raster px;
         try
         {
-            if (!url.StartsWith(start, StringComparison.Ordinal)) throw new FormatException();
-            px = ImageFiles.Decode(Convert.FromBase64String(url[start.Length..]));
+            if (!url.StartsWith(Url, StringComparison.Ordinal)) throw new FormatException();
+            px = ImageFiles.Decode(Convert.FromBase64String(url[Url.Length..]));
         }
         catch (Exception e) when (e is FormatException or CommandException)
         {
             throw new CommandException("a layer picture is damaged");
         }
-        if (px.Width != w || px.Height != h)
-        {
-            var full = new Raster(w, h);
-            Editor.CopyInto(px, full, 0, 0);
-            px = full;
-        }
+        if (px.Width == w && px.Height == h) return px;
+        var full = new Raster(w, h);
+        Editor.CopyInto(px, full, 0, 0);
+        return full;
+    }
+
+    static Layer ReadLayer(JsonObject o, int w, int h)
+    {
+        var px = ReadPicture(o["png"]?.GetValue<string>() ?? "", w, h);
         string mode = o["blend_mode"]?.GetValue<string>() ?? "normal";
         var layer = new Layer(o["name"]?.GetValue<string>() ?? "Layer", px)
         {
@@ -107,6 +117,7 @@ public static class ProjectFile
             Opacity = Math.Clamp(o["opacity"]?.GetValue<double>() ?? 1, 0, 1),
             BlendMode = BlendModes.All.Any(m => m.Id == mode) ? mode : "normal",
         };
+        if (o["mask"]?.GetValue<string>() is { } mask) layer.SetMask(new Layer("Mask", ReadPicture(mask, w, h)), o["mask_on"]?.GetValue<bool>() ?? true);
         if (o["text"] is JsonObject t)
         {
             var text = t.Deserialize<TextSettings>();
