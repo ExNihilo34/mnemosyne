@@ -149,4 +149,31 @@ public class TransformTests
         Assert.InRange(b.W - u.W, 0, 2);
         Assert.InRange(b.H - u.H, 0, 2);
     }
+
+    [Fact]
+    public void A_turned_crop_straightens_the_picture()
+    {
+        var ed = Support.NewPicture(200, 200, "white");
+        ed.Run("add_layer", "{}");
+        ed.Run("draw_rectangle", """{"x":60,"y":90,"width":80,"height":20,"fill":"#ff0000"}""");
+        ed.Run("transform_layer", """{"angle":12}"""); // leaning
+        ed.Run("crop_image", """{"x":40,"y":60,"width":120,"height":80,"angle":12}""");
+        Assert.Equal((120, 80), (ed.Doc!.Width, ed.Doc.Height));
+        // The bar is level again: 80 x 20 in the middle.
+        foreach (var (x, y) in new[] { (23, 33), (96, 33), (23, 46), (96, 46) }) Assert.InRange(At(ed, x, y).A, 200, 255);
+        foreach (var (x, y) in new[] { (17, 40), (102, 40), (60, 27), (60, 52) }) Assert.Equal(0, At(ed, x, y).A);
+        // The background covers the whole new picture.
+        var back = ed.Doc.Layers[0].Pixels;
+        foreach (var (x, y) in new[] { (0, 0), (119, 0), (0, 79), (119, 79), (60, 40) }) Assert.Equal((255, 255, 255, 255), back.Pixel(x, y));
+        ed.Undo();
+        Assert.Equal((200, 200), (ed.Doc.Width, ed.Doc.Height));
+    }
+
+    [Fact]
+    public void A_turned_crop_outside_the_picture_is_refused()
+    {
+        var ed = Support.NewPicture(200, 200, "white");
+        Assert.Contains("outside", Assert.Throws<CommandException>(() => ed.Run("crop_image", """{"x":300,"y":10,"width":50,"height":50,"angle":5}""")).Message);
+        Assert.Equal(200, ed.Doc!.Width);
+    }
 }

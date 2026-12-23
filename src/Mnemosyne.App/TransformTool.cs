@@ -13,17 +13,8 @@ namespace Mnemosyne.App;
 /// </summary>
 public sealed class TransformTool : Tool
 {
-    /// <summary>What a drag does: a side or corner (-1, 0 or 1 in each direction), turning, or moving.</summary>
-    readonly record struct Grip(int X, int Y, bool Turn = false)
-    {
-        public bool Resize => X != 0 || Y != 0;
-    }
-
     sealed record Work(Layer Layer, Layer Piece, IntRect Box, Raster? Rest);
     sealed record Drag(Placement Before, Pointer Start, Grip Grip);
-
-    static readonly Grip[] grips = [new(-1, -1), new(1, -1), new(1, 1), new(-1, 1), new(0, -1), new(1, 0), new(0, 1), new(-1, 0)];
-    static readonly Pen dark = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), 3)), light = Frozen(new Pen(Brushes.White, 1)), rim = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x2F, 0x4F, 0xB8)), 1.5));
 
     readonly Action done;
     Work? work;
@@ -80,8 +71,7 @@ public sealed class TransformTool : Tool
         (work, how, cursor) = (new Work(layer, new Layer("piece", piece), box, rest), Placement.None, Cursors.SizeAll);
         // Everything you can grab has to be on screen.
         var p = Screen();
-        double edge = 14 * View.Dpi;
-        if (p.Any(q => q.X < edge || q.Y < edge || q.X > View.ActualWidth * View.Dpi - edge || q.Y > View.ActualHeight * View.Dpi - edge)) View.Fit(allowEnlarge: false);
+        if (!Handles.AllOnScreen(p, View)) View.Fit(allowEnlarge: false);
         Show();
         Shell.Status(layer.Text is not null && rest is null ? "Resizing keeps the words editable. Turning or stretching them makes them part of the picture." : "Enter applies the change, Esc cancels it.");
         return true;
@@ -201,82 +191,21 @@ public sealed class TransformTool : Tool
     /// <summary>The corners on screen: top left, top right, bottom right, bottom left.</summary>
     Point[] Screen() => [.. how.Corners(work!.Box).Select(p => View.ToScreen(p.X, p.Y))];
 
-    static Point Middle(Point a, Point b) => new((a.X + b.X) / 2, (a.Y + b.Y) / 2);
-
-    static Point Spot(Point[] c, Grip g)
-    {
-        Point top = new(c[0].X + (c[1].X - c[0].X) * (g.X + 1) / 2, c[0].Y + (c[1].Y - c[0].Y) * (g.X + 1) / 2), bottom = new(c[3].X + (c[2].X - c[3].X) * (g.X + 1) / 2, c[3].Y + (c[2].Y - c[3].Y) * (g.X + 1) / 2);
-        return new(top.X + (bottom.X - top.X) * (g.Y + 1) / 2, top.Y + (bottom.Y - top.Y) * (g.Y + 1) / 2);
-    }
-
-    /// <summary>The round handle for turning: above the box, or inside it when there is no room above.</summary>
-    (Point From, Point At) Knob(Point[] c)
-    {
-        Point top = Middle(c[0], c[1]), center = Middle(c[0], c[2]);
-        var up = top - center;
-        if (up.Length < 1) up = new Vector(0, -1);
-        up.Normalize();
-        var at = top + up * 26 * View.Dpi;
-        double edge = 10 * View.Dpi;
-        if (at.X < edge || at.Y < edge || at.X > View.ActualWidth * View.Dpi - edge || at.Y > View.ActualHeight * View.Dpi - edge) at = top - up * 26 * View.Dpi;
-        return (top, at);
-    }
-
-    Grip Find(Point m)
-    {
-        var c = Screen();
-        double reach = 9 * View.Dpi;
-        if ((Knob(c).At - m).Length <= reach + 2) return new(0, 0, Turn: true);
-        foreach (var g in grips)
-            if (Math.Abs(Spot(c, g).X - m.X) <= reach && Math.Abs(Spot(c, g).Y - m.Y) <= reach) return g;
-        // Inside when the mouse is on the same side of all four edges.
-        int sides = 0;
-        for (int i = 0; i < 4; i++) sides += Math.Sign(Vector.CrossProduct(c[(i + 1) % 4] - c[i], m - c[i]));
-        return Math.Abs(sides) == 4 ? default : new(0, 0, Turn: true);
-    }
-
-    Cursor CursorFor(Grip g)
-    {
-        if (g.Turn) return Cursors.Hand;
-        if (!g.Resize) return Cursors.SizeAll;
-        var c = Screen();
-        var way = Spot(c, g) - Middle(c[0], c[2]);
-        int eighth = ((int)Math.Round(Math.Atan2(way.Y, way.X) * 4 / Math.PI) + 8) % 4;
-        return eighth switch { 0 => Cursors.SizeWE, 1 => Cursors.SizeNWSE, 2 => Cursors.SizeNS, _ => Cursors.SizeNESW };
-    }
-
     public override void DrawOverlay(DrawingContext dc)
     {
         if (work is null) return;
-        var c = Screen();
-        var outline = new StreamGeometry();
-        using (var s = outline.Open())
-        {
-            s.BeginFigure(c[0], false, true);
-            s.PolyLineTo(c[1..], true, true);
-        }
-        outline.Freeze();
-        var (from, knob) = Knob(c);
-        foreach (var pen in new[] { dark, light })
-        {
-            dc.DrawGeometry(null, pen, outline);
-            dc.DrawLine(pen, from, knob);
-        }
-        double r = Math.Round(4.5 * View.Dpi);
-        foreach (var g in grips)
-        {
-            var p = Spot(c, g);
-            dc.DrawRectangle(Brushes.White, rim, new Rect(Math.Round(p.X) - r + 0.5, Math.Round(p.Y) - r + 0.5, 2 * r, 2 * r));
-        }
-        dc.DrawEllipse(Brushes.White, rim, knob, r + 1.5, r + 1.5);
+        Handles.Draw(dc, Screen(), View);
     }
 
     // ---------- the mouse and the keyboard ----------
 
+    /// <summary>Outside the box, dragging turns it.</summary>
+    Grip Find(Pointer p) => Handles.Find(Screen(), View.ToScreen(p.X, p.Y), View) ?? new(0, 0, Turn: true);
+
     public override void Hover(Pointer p)
     {
         if (work is null) return;
-        var next = CursorFor(Find(View.ToScreen(p.X, p.Y)));
+        var next = Handles.CursorFor(Screen(), Find(p));
         if (next == cursor) return;
         cursor = next;
         View.UpdateCursor();
@@ -284,7 +213,7 @@ public sealed class TransformTool : Tool
 
     public override void Down(Pointer p)
     {
-        if (work is not null) drag = new Drag(how, p, Find(View.ToScreen(p.X, p.Y)));
+        if (work is not null) drag = new Drag(how, p, Find(p));
     }
 
     public override void Up(Pointer p)
@@ -300,10 +229,8 @@ public sealed class TransformTool : Tool
         double cx = w.Box.X + w.Box.W / 2.0 + b.Dx, cy = w.Box.Y + w.Box.H / 2.0 + b.Dy; // the middle, before this drag
         if (d.Grip.Turn)
         {
-            double turned = (Math.Atan2(p.Y - cy, p.X - cx) - Math.Atan2(d.Start.Y - cy, d.Start.X - cx)) * 180 / Math.PI;
-            double angle = b.Angle + turned;
-            angle = p.Shift ? Math.Round(angle / 15) * 15 : Math.Round(angle, 1); // Shift: steps of 15 degrees
-            angle = ((angle + 180) % 360 + 360) % 360 - 180;
+            double angle = b.Angle + Handles.Angle(cx, cy, p) - Handles.Angle(cx, cy, d.Start);
+            angle = Handles.Half(p.Shift ? Math.Round(angle / 15) * 15 : Math.Round(angle, 1)); // Shift: steps of 15 degrees
             Set(b with { Angle = angle });
             Shell.Status($"Turned {angle:0.#}°");
             return;

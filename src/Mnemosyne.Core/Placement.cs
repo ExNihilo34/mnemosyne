@@ -72,7 +72,7 @@ public readonly record struct Placement(double ScaleX, double ScaleY, double Ang
         Paint(piece, into, onto, area, Resample.Smooth);
     }
 
-    static void Paint(Raster piece, SKMatrix into, Raster onto, IntRect area, SKSamplingOptions sampling)
+    internal static void Paint(Raster piece, SKMatrix into, Raster onto, IntRect area, SKSamplingOptions sampling)
     {
         area = area.Intersect(onto.Bounds());
         if (area.IsEmpty) return;

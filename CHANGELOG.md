@@ -2,6 +2,12 @@
 
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+## 2.4.0 (2026-12-23)
+- **Better Crop tool**: the frame stays until you press Enter, and you can drag its corners and sides, move it with the mouse or the arrow keys, and turn it. Before, every correction meant starting over.
+- **Fixed shapes** for cropping: square, 4:3, 3:2, 16:9, upright and phone shapes, or the shape of the picture itself.
+- **Straighten**: a tilted photo gets straight with a slider or by dragging the round handle. The frame never reaches past the picture, so there are no empty corners.
+- The AI Assistant and the Claude app can straighten pictures too.
+
 ## 2.3.0 (2026-12-23)
 - **Free Transform** (Ctrl+T, or the button of the Move tool): resize, turn, stretch, mirror and move what is on a layer, or only the selected part. Drag the corners and sides, the round handle to turn, or type exact numbers. You see the result while you drag, and it is one step in Undo. Before, there was no way to change the size of something you had pasted.
 - Words that only get bigger or smaller stay editable.

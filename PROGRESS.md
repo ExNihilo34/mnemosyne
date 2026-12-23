@@ -5,10 +5,10 @@ If you lose context or restart: read this file, check the clock, and continue fr
 ## Status
 
 - Started: Tuesday, December 22, 2026, 11:49 PM Pacific
-- Current version: 2.3.0 (native, C#)
-- Last stable version: 2.3.0
-- Counted runs so far: 4
-- Working on: Run 5 (crop frame you can adjust, fixed shapes, straighten)
+- Current version: 2.4.0 (native, C#)
+- Last stable version: 2.4.0
+- Counted runs so far: 5
+- Working on: Run 6 (Light and Color window for photos)
 
 ## Backup of the old version (tested)
 
@@ -79,6 +79,7 @@ Status: ☐ not rebuilt yet, ☑ rebuilt and tested, ◐ rebuilt, partly tested.
 - ☑ Levels, Curves, Brightness/Contrast, Hue/Saturation, Invert, Desaturate, Posterize, Threshold, Auto Tone
 - ☑ Remove Background
 - ☑ Image Size, Canvas Size, Crop, Rotate, Flip
+- ☑ Crop frame that can be adjusted, fixed shapes, straighten (new in 2.4.0)
 - ☑ Live preview in every adjustment and filter dialog
 
 ### Layers
@@ -160,6 +161,7 @@ How to run them: `scripts\test.ps1 -Window`. The window tests run on a hidden de
 | 2 | 2.1.0 | 1:37 AM to 1:56 AM | Painting over text keeps the words editable. Closing or shutting down in the middle of a task loses nothing. Tests moved to a hidden desktop | Stable: 231 unit tests and 25 window tests pass (2 of them only when run again with less going on), 1 skipped |
 | 3 | 2.2.0 | 1:56 AM to 2:03 AM | Drag layers to reorder them, right-click menus, zoom buttons, movable divider between Layers and AI Assistant, checkerboard in layer pictures | Stable: 231 unit tests and 29 window tests pass in one go, 1 skipped. Main screens also checked at 3440 x 1400 |
 | 4 | 2.3.0 | 2:03 AM to 2:14 AM | Free Transform for layers and selected parts, with the mouse, the keyboard or typed numbers. Big pasted pictures fit | Stable: 251 unit tests and 33 window tests pass in one go, 1 skipped |
+| 5 | 2.4.0 | 2:11 AM to 2:20 AM | Crop frame that can be resized, moved and turned, fixed shapes, straighten without empty corners | Stable: 253 unit tests and 35 window tests pass in one go, 1 skipped |
 
 ## The request, word for word
 

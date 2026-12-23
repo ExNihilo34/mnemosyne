@@ -1340,7 +1340,7 @@
   "name": "crop_image",
   "label": "Crop",
   "ai": true,
-  "description": "Crops the whole image (every layer) to a rectangle. x/y is the top-left corner of the area to keep. Only do this when asked.",
+  "description": "Crops the whole image (every layer) to a rectangle. x/y is the top-left corner of the area to keep. With angle, the area is turned around its own middle first, which straightens a tilted picture. Only do this when asked.",
   "params": {
    "type": "object",
    "properties": {
@@ -1363,6 +1363,12 @@
      "minimum": 1,
      "maximum": 16000,
      "description": "New height in pixels."
+    },
+    "angle": {
+     "type": "number",
+     "minimum": -180,
+     "maximum": 180,
+     "description": "Degrees the area is turned clockwise before cropping. A picture that leans 3 degrees clockwise becomes straight with angle 3. Keep the turned corners inside the image."
     }
    },
    "required": [

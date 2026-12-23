@@ -399,7 +399,7 @@ public sealed partial class Editor
             // ---------- moving and the whole picture ----------
             ["move_layer"] = MoveLayer,
             ["transform_layer"] = TransformLayer,
-            ["crop_image"] = a => Crop(a.Int("x"), a.Int("y"), a.Int("width"), a.Int("height")),
+            ["crop_image"] = a => a.Num("angle") is var angle && angle != 0 ? CropTurned(a.Num("x"), a.Num("y"), a.Int("width"), a.Int("height"), angle) : Crop(a.Int("x"), a.Int("y"), a.Int("width"), a.Int("height")),
             ["crop_to_selection"] = _ =>
             {
                 if (D.Selection is not { } s) throw new CommandException("nothing is selected");
@@ -797,6 +797,20 @@ public sealed partial class Editor
         int w = Math.Min(D.Width - x, width), h = Math.Min(D.Height - y, height);
         if (w < 1 || h < 1) throw new CommandException("the crop area is outside the image");
         return Shift("Crop", w, h, -x, -y);
+    }
+
+    /// <summary>Crops to a frame that is turned around its own middle, which makes a tilted picture straight.</summary>
+    JsonObject CropTurned(double x, double y, int width, int height, double angle)
+    {
+        double cx = x + width / 2.0, cy = y + height / 2.0;
+        if (cx < 0 || cy < 0 || cx > D.Width || cy > D.Height) throw new CommandException("the crop area is outside the image");
+        var back = SKMatrix.Concat(SKMatrix.CreateTranslation(width / 2f, height / 2f), SKMatrix.Concat(SKMatrix.CreateRotationDegrees((float)-angle), SKMatrix.CreateTranslation((float)-cx, (float)-cy)));
+        return Transform("Crop", width, height, px =>
+        {
+            var result = new Raster(width, height);
+            Placement.Paint(px, back, result, result.Bounds(), Resample.Smooth);
+            return result;
+        }, _ => null); // turned words are part of the picture
     }
 
     static Raster Turn(Raster px, int degrees, bool flipX, bool flipY)
