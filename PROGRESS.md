@@ -8,7 +8,7 @@ If you lose context or restart: read this file, check the clock, and continue fr
 - Current version: 2.13.0 (native, C#)
 - Last stable version: 2.13.0
 - Counted runs so far: 14
-- Working on: final check (no new features after 4:15 AM)
+- Working on: nothing, the night's work is finished. The next iteration starts from "Next ideas"
 
 ## Backup of the old version (tested)
 
@@ -125,7 +125,16 @@ Status: ☐ not rebuilt yet, ☑ rebuilt and tested, ◐ rebuilt, partly tested.
 
 ## Test results
 
-The newest numbers are in the run log below. Version 2.0.0, December 23, 1:30 AM, against the finished `app` build:
+Final check of 2.13.0, December 23, 4:04 to 4:15 AM, on a clean copy from Git, built by following the README:
+
+- 348 of 348 unit tests.
+- 45 of 45 window tests with the real program at laptop size, nothing skipped: they use every feature on the checklist, install and uninstall with the setup file, and take over a copy of real version 1 settings (with a made-up key).
+- 45 of 45 window tests again with a 3440 wide window.
+- Pictures of all screens looked at, at both sizes.
+- Robots did about 1,500 random clicks, drags, keys and menu commands in the real window without an error (2.11.0), and 13,500 random commands in the engine (2.9.0).
+- Everything to be uploaded was searched for keys, passwords and private data: none.
+
+The numbers of each run are in the run log below. The first native version, 2.0.0, December 23, 1:30 AM, against the finished `app` build:
 
 - 228 of 228 unit tests: 90 pictures compared with 1.1.0, undo and redo of every command, files, settings, recovery, AI, connector.
 - 21 of 21 window tests with the real program: every tool, every menu command, every dialog, files, problems with files, crash and recovery, AI, no internet, install and uninstall, a 24-megapixel picture.
@@ -140,6 +149,9 @@ How to run them: `scripts\test.ps1 -Window`. The window tests run on a hidden de
 
 - Not tested yet: dropping a file from File Explorer itself, a real Stable Diffusion server, a real Claude request (costs money).
 - The setup file is not signed (that needs a paid certificate), so Windows shows a warning the first time.
+- Outlines and shadows are not shown while Free Transform or a filter preview is open; they come back when it is applied.
+- The Healing Brush looks smeary on very large holes over curved shapes.
+- Files made by Photoshop itself were not at hand; the .psd tests use files written for the tests by the format's own description.
 - The weekly task outside this folder still describes the old toolkit (npm, Electron). It needs new instructions: .NET, `scripts\build.ps1`, `scripts\test.ps1`.
 - The desktop icon of version 1 opens a tiny starter in `node_modules\electron\dist\electron.exe` (not in Git), which opens `app\Mnemosyne.exe`. After Help > Add to Start Menu and Desktop has replaced the icon, `node_modules` can go.
 
