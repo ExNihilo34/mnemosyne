@@ -9,10 +9,11 @@ Mnemosyne is a native Windows program: it opens in under a second and has no web
 ## What it can do
 
 - Open PNG, JPG, WebP, GIF and BMP pictures (or drop them on the window), place them as layers, and save as PNG, JPG or WebP
-- **Photoshop files (.psd, .psb)** open with their layers, masks and blend modes. Adjustment layers, layer effects and editable text have no match yet; Mnemosyne tells you when a file has some
+- **Photoshop files (.psd, .psb)** open with their layers, masks and blend modes. Adjustment layers, layer effects and editable text are not taken over yet; Mnemosyne tells you when a file has some
 - **Mnemosyne projects (.mnem)** keep layers, editable text, blend modes and opacity. Projects from version 1 open as before.
 - **Layers** with 16 blend modes, opacity, duplicate, merge and flatten. Drag a layer up or down to change what is in front, or right-click it.
 - **Layer masks**: hide parts of a layer by painting on its mask, and bring them back any time
+- **Outline and Shadow**: give words, shapes and cut-out pictures an outline, a shadow or a glow that follows every later change
 - **Healing Brush** (J): paint over a spot, a wire or a small object to make it disappear
 - **Free Transform** (Ctrl+T): resize, turn, stretch or mirror a layer or a selected part, with the mouse or exact numbers
 - **Tools**: Move, Marquee, Lasso, Magic Wand, Crop, Eyedropper, Brush, Clone Stamp, Healing Brush, Eraser, Gradient, Paint Bucket, Type, Shape, Hand and Zoom

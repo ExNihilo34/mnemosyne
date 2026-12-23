@@ -2,16 +2,30 @@
 
 A free image editor for Windows. Do anything by hand, or just ask the AI.
 
-## New in 2.0
+## New in version 2
 
 Mnemosyne was rebuilt from the ground up. Version 1 was a web page inside a hidden browser; version 2 is a real Windows program. It does everything version 1 did, opens your projects, and keeps your settings and saved Claude key.
 
-- **Much faster.** It opens in under a second. On a 24-megapixel photo, Gaussian Blur, Levels, Hue/Saturation and Find Edges finish 5 to 9 times sooner, and the window never freezes while they work.
-- **Clone Stamp** (S): Alt+click a spot, then paint a copy of it over something you want gone.
-- **See it before you apply it.** Every adjustment and filter shows its result on the picture while you change it, in a window beside the picture.
-- **Safer.** Saving can't damage the file you had, and work kept after a crash can't be overwritten. File > Restore Unsaved Work brings it back at any time.
-- **Clearer messages.** When a file is missing, damaged or in use, Mnemosyne says what is wrong and what to do.
-- Phone photos open the right way up.
+**Easier**
+
+- **Light and Color** (Ctrl+Shift+A): brightness, contrast, warmth and more in one window, with ready-made looks for photos.
+- **See it before you apply it.** Every adjustment and filter shows its result on the picture while you change it.
+- **Free Transform** (Ctrl+T) and a **Crop** frame you can grab: resize, turn, stretch, mirror and straighten with the mouse.
+- Drag layers to reorder them, right-click for a menu, and pick fonts by how they look.
+
+**New things you can do**
+
+- **Healing Brush** (J): paint over a spot, a wire or a small object and it disappears.
+- **Outline and Shadow**: give words, shapes and cut-out pictures an outline, a shadow or a glow. Words stay editable.
+- **Layer masks**: hide parts of a layer without erasing them, and bring them back any time.
+- **Photoshop files** (.psd, .psb) open with their layers, masks and blend modes.
+- **Clone Stamp** (S): Alt+click a spot, then paint a copy of it somewhere else.
+
+**Faster and safer**
+
+- It opens in under a second. On a 24-megapixel photo, Gaussian Blur, Levels, Hue/Saturation and Find Edges finish 5 to 9 times sooner than in version 1, and the window doesn't freeze while they work.
+- Saving can't damage the file you had. Unsaved work comes back after a crash, and saving a PNG copy can't lose your layers without a question.
+- When a file is missing, damaged or in use, Mnemosyne says what is wrong and what to do.
 
 The full list is in CHANGELOG.md.
 
@@ -28,7 +42,7 @@ It needs Windows 10 or 11 (64-bit) and nothing else. Your images and settings st
 ## Good to know
 
 - Images can be up to 100 megapixels (for example 12,000 × 8,000). Bigger photos open at a smaller size, and the original file is never changed.
-- Photoshop (.psd) files, layer masks and the healing brush are not in yet.
+- From Photoshop files, adjustment layers, layer effects and editable text are not taken over yet. Mnemosyne tells you when a file has some. It opens these files but saves its own kind (.mnem) or a picture.
 - Using Claude costs a little per request on your Anthropic account. Local models are free but need a reasonably strong computer.
 
 ## Licence

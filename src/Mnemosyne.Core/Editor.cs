@@ -59,6 +59,8 @@ public sealed partial class Editor
 
     void Notify(Change change, IntRect area = default)
     {
+        // An outline or shadow shows outside the place that changed.
+        if (!area.IsEmpty && Doc is { } d && d.Layers.Max(l => l.Effects?.Reach ?? 0) is > 0 and var reach) area = area.Grow(reach).Intersect(d.Bounds);
         lock (pendingLock)
         {
             pending |= change;
@@ -341,22 +343,23 @@ public sealed partial class Editor
     }
 
     /// <summary>Replaces every layer's pixels (crop, resize, rotate...), remembering the old ones for undo.</summary>
-    JsonObject Transform(string label, int w, int h, Func<Raster, Raster> change, Func<TextSettings, TextSettings?> mapText)
+    JsonObject Transform(string label, int w, int h, Func<Raster, Raster> change, Func<TextSettings, TextSettings?> mapText, double scale = 1)
     {
         var d = D;
         if (ImageDocument.SizeProblem(w, h) is { } problem) throw new CommandException(problem);
-        var before = d.Layers.Select(l => (Layer: l, l.Pixels, Mask: l.Mask?.Pixels, l.Text)).ToList();
-        var after = d.Layers.Select(l => (Layer: l, Pixels: change(l.Pixels), Mask: l.Mask is { } m ? FillOutside(change(m.Pixels), m.Pixels) : null, Text: l.Text is { } t ? mapText(t) : null)).ToList();
+        var before = d.Layers.Select(l => (Layer: l, l.Pixels, Mask: l.Mask?.Pixels, l.Text, l.Effects)).ToList();
+        var after = d.Layers.Select(l => (Layer: l, Pixels: change(l.Pixels), Mask: l.Mask is { } m ? FillOutside(change(m.Pixels), m.Pixels) : null, Text: l.Text is { } t ? mapText(t) : null, Effects: scale == 1 ? l.Effects : l.Effects?.Scaled(scale))).ToList();
         var (oldW, oldH, oldSelection) = (d.Width, d.Height, d.Selection);
-        void Apply(int nw, int nh, List<(Layer Layer, Raster Pixels, Raster? Mask, TextSettings? Text)> layers, Selection? selection)
+        void Apply(int nw, int nh, List<(Layer Layer, Raster Pixels, Raster? Mask, TextSettings? Text, LayerEffects? Effects)> layers, Selection? selection)
         {
             d.Width = nw;
             d.Height = nh;
-            foreach (var (l, px, mask, text) in layers)
+            foreach (var (l, px, mask, text, effects) in layers)
             {
                 l.SetPixels(px);
                 if (mask is not null) l.Mask!.SetPixels(mask);
                 l.Text = text;
+                if (l.Effects != effects) l.SetEffects(effects);
             }
             d.Selection = selection; // a selection doesn't survive a change of size
             Edited(Change.Size | Change.Layers | Change.Selection | Change.Pixels, d.Bounds);

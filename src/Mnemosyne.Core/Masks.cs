@@ -88,7 +88,7 @@ public sealed partial class Editor
     int MergeMask(Layer l, string label)
     {
         if (l.Mask is null) return 0;
-        var shown = l.MaskOn ? l.Shown.Clone() : null;
+        var shown = l.MaskOn ? l.Unhidden.Clone() : null;
         SetMask(l, null, true, label);
         if (shown is not null) Paint(l, label, (px, area) => px.WriteRegion(area, shown.CopyRegion(area)), clip: false);
         return 0;

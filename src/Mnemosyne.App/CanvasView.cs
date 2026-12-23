@@ -670,7 +670,7 @@ public sealed class OverlayView : FrameworkElement
 /// </summary>
 public sealed class LivePreview(CanvasView view, ImageDocument doc, Layer layer) : IDisposable
 {
-    readonly Layer bare = layer.Mask is null ? layer : new Layer(layer.Name, layer.Pixels); // effects work on the hidden parts too
+    readonly Layer bare = layer.Mask is null && layer.Effects is null ? layer : new Layer(layer.Name, layer.Pixels); // effects work on the hidden parts too
     Action<PixelBuffer>? next;
     bool whole;
     int pad;

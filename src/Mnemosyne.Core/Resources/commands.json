@@ -1048,6 +1048,60 @@
   }
  },
  {
+  "name": "set_layer_effects",
+  "label": "Outline and Shadow",
+  "ai": true,
+  "description": "Puts an outline and/or a soft shadow around everything on a layer. They follow every later change, and words stay editable. Call it with the complete look you want: what you leave out is removed. Without any outline_width and shadow_strength, the effects go away.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "outline_width": {
+     "type": "number",
+     "description": "Width of the outline in pixels. 0 = no outline.",
+     "minimum": 0,
+     "maximum": 100
+    },
+    "outline_color": {
+     "type": "string",
+     "description": "Color of the outline, for example \"#ffffff\"."
+    },
+    "shadow_strength": {
+     "type": "number",
+     "description": "How dark the shadow is, from 0 (no shadow) to 1.",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "shadow_color": {
+     "type": "string",
+     "description": "Color of the shadow. A bright color with distance 0 makes a glow."
+    },
+    "shadow_distance": {
+     "type": "number",
+     "description": "How far away the shadow falls, in pixels.",
+     "minimum": 0,
+     "maximum": 300
+    },
+    "shadow_angle": {
+     "type": "number",
+     "description": "Where the shadow falls, in degrees: 0 = right, 90 = down, 180 = left, 270 = up. 45 when left out.",
+     "minimum": -360,
+     "maximum": 360
+    },
+    "shadow_softness": {
+     "type": "number",
+     "description": "How blurry the edge of the shadow is, in pixels.",
+     "minimum": 0,
+     "maximum": 200
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Which layer. Leave out to use the active layer."
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
   "name": "duplicate_layer",
   "label": "Duplicate Layer",
   "ai": true,

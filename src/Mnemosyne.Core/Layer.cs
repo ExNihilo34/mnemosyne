@@ -47,6 +47,11 @@ public sealed class Layer
     Raster? shown; // the pixels with the hidden parts taken out
     IntRect shownDirty;
 
+    /// <summary>An outline and a shadow around what the layer shows. Null = none.</summary>
+    public LayerEffects? Effects { get; private set; }
+    Raster? dressed; // what is shown, with its outline and shadow
+    IntRect dressedDirty;
+
     readonly object mipLock = new();
     readonly List<Raster> mips = []; // half size, quarter size, ... for smooth and quick zoomed-out views
     IntRect mipDirty;
@@ -69,7 +74,7 @@ public sealed class Layer
             Pixels = pixels;
             mips.Clear();
             mipDirty = default;
-            shown = null;
+            shown = dressed = null;
             Version++;
         }
         owner?.MarkDirty(owner.Pixels.Bounds());
@@ -83,12 +88,24 @@ public sealed class Layer
             if (mask is not null) mask.owner = this;
             mips.Clear();
             mipDirty = default;
-            shown = null;
+            shown = dressed = null;
             Version++;
         }
     }
 
-    /// <summary>The layer as it looks: its pixels without what the mask hides.</summary>
+    public void SetEffects(LayerEffects? effects)
+    {
+        lock (mipLock)
+        {
+            Effects = effects;
+            mips.Clear();
+            mipDirty = default;
+            dressed = null;
+            Version++;
+        }
+    }
+
+    /// <summary>The layer as it looks: its pixels without what the mask hides, with their outline and shadow.</summary>
     public Raster Shown
     {
         get
@@ -97,7 +114,30 @@ public sealed class Layer
         }
     }
 
+    /// <summary>The pixels without what the mask hides, and without outline and shadow.</summary>
+    public Raster Unhidden
+    {
+        get
+        {
+            lock (mipLock) return UnhiddenNow();
+        }
+    }
+
     Raster ShownNow()
+    {
+        var bare = UnhiddenNow();
+        if (Effects is not { } effects) return bare;
+        if (dressed is null)
+        {
+            dressed = new Raster(bare.Width, bare.Height);
+            dressedDirty = dressed.Bounds();
+        }
+        if (!dressedDirty.IsEmpty) effects.Draw(bare, dressed, dressedDirty);
+        dressedDirty = default;
+        return dressed;
+    }
+
+    Raster UnhiddenNow()
     {
         if (!MaskOn || Mask?.Pixels is not { } mask || mask.Width != Pixels.Width || mask.Height != Pixels.Height) return Pixels;
         if (shown is null)
@@ -133,6 +173,7 @@ public sealed class Layer
     {
         var copy = new Layer(name ?? Name, Pixels.Clone()) { Visible = Visible, Opacity = Opacity, BlendMode = BlendMode, Text = Text };
         if (Mask is { } m) copy.SetMask(new Layer(m.Name, m.Pixels.Clone()), MaskOn);
+        copy.SetEffects(Effects);
         return copy;
     }
 
@@ -141,8 +182,10 @@ public sealed class Layer
         lock (mipLock)
         {
             r = r.Intersect(Pixels.Bounds());
-            mipDirty = mipDirty.Union(r);
             shownDirty = shownDirty.Union(r);
+            var seen = Effects is null || r.IsEmpty ? r : r.Grow(Effects.Reach).Intersect(Pixels.Bounds());
+            dressedDirty = dressedDirty.Union(seen);
+            mipDirty = mipDirty.Union(seen);
             Version++;
         }
         owner?.MarkDirty(r);

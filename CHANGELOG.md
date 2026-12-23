@@ -2,6 +2,11 @@
 
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+## 2.11.0 (2026-12-23)
+- New: Layer > Outline and Shadow, also as a button in the Type tool. Give words, shapes or cut-out pictures an outline, a shadow or a glow, with a live preview. It follows every later change: edit the words and the outline goes along.
+- A small "fx" in the Layers panel shows which layers have one. Click it to change it.
+- The AI Assistant and the Claude app can use outlines and shadows too.
+
 ## 2.10.0 (2026-12-23)
 - Safer saving: a project stays a project when you save a PNG or JPEG copy of it. Before, the window silently went on in the copy, and the next Ctrl+S saved only the flat picture.
 - When only a flat picture was saved, closing asks about exactly that: keep only the picture, or save the project with its layers too.

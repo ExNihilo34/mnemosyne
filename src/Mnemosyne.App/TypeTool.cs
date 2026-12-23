@@ -20,9 +20,11 @@ public sealed class TypeTool : Tool
     TextSettings style = new();
     bool applying;
 
-    public TypeTool(IShell shell, Canvas host) : base(shell, "text", "Type Tool", Key.T, "Click to type, or click text to edit it. Ctrl+Enter finishes, Esc cancels.")
+    readonly Action effects;
+
+    public TypeTool(IShell shell, Canvas host, Action effects) : base(shell, "text", "Type Tool", Key.T, "Click to type, or click text to edit it. Ctrl+Enter finishes, Esc cancels.")
     {
-        this.host = host;
+        (this.host, this.effects) = (host, effects);
         shell.Palette.Changed += () => ChangeStyle(t => t with { Color = shell.Palette.Foreground });
     }
 
@@ -44,6 +46,7 @@ public sealed class TypeTool : Tool
                 new CheckOption("Bold", () => o.Bold, v => { o.Bold = v; ChangeStyle(t => t with { Bold = v }); }),
                 new CheckOption("Italic", () => o.Italic, v => { o.Italic = v; ChangeStyle(t => t with { Italic = v }); }),
                 new ChoiceOption("Align", [("left", "Left"), ("center", "Center"), ("right", "Right")], () => o.Align, v => { o.Align = v; ChangeStyle(t => t with { Align = v }); }),
+                new ButtonOption("Outline and shadow...", effects, Tip: "Put an outline or a shadow around the words (Layer > Outline and Shadow)"),
             ];
         }
     }
@@ -179,6 +182,7 @@ public sealed class TypeTool : Tool
         View.ViewChanged -= Place;
         host.Children.Remove(box);
         (box, layer) = (null, null);
+        View.Overlay.InvalidateVisual(); // the dashed frame goes away with it
         if (target is not null) View.Preview = null;
         if (!keep || Editor.Doc is null || Editor.Doc != doc) return;
         var args = new JsonObject

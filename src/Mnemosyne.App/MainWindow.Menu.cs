@@ -21,7 +21,7 @@ public sealed partial class MainWindow
     bool altUsed;
     (WindowState State, WindowStyle Style)? fullScreen;
 
-    enum Needs { Nothing, Image, Selection, Undo, Redo, LayerBelow, KeptWork, Mask, NoMask, NoMaskSelection }
+    enum Needs { Nothing, Image, Selection, Undo, Redo, LayerBelow, KeptWork, Mask, NoMask, NoMaskSelection, Effects }
 
     // ---------- the menus ----------
 
@@ -86,6 +86,7 @@ public sealed partial class MainWindow
             Sub("Image _Rotation", M("_180°", "image.rotate180", "", img), M("_90° Clockwise", "image.rotate90", "", img), M("90° _Counter Clockwise", "image.rotate270", "", img), Line(), M("Flip _Horizontal", "image.flipH", "", img), M("Flip _Vertical", "image.flipV", "", img))));
         bar.Items.Add(Top("_Layer", M("_New Layer", "layer.new", "Ctrl+Shift+N", img), M("_Duplicate Layer", "layer.duplicate", "", img), M("Dele_te Layer", "layer.delete", "", img), M("_Rename Layer...", "layer.rename", "F2", img), Line(),
             M("Layer via _Copy", "layer.viaCopy", "Ctrl+J", img), M("Layer via C_ut", "layer.viaCut", "Ctrl+Shift+J", img), Line(),
+            M("_Outline and Shadow...", "layer.effects", "", img), M("Remove Outline and Shado_w", "layer.noEffects", "", Needs.Effects), Line(),
             Sub("Layer Mas_k", M("_Add Mask", "mask.add", "", Needs.NoMask), M("Add Mask That _Hides the Selection", "mask.hideSelection", "", Needs.NoMaskSelection), M("_Paint on the Mask", "mask.paint", "", Needs.Mask), Line(),
                 M("Turn Mask _Off", "mask.onOff", "", Needs.Mask), M("_Invert Mask", "mask.invert", "", Needs.Mask), Line(), M("_Erase the Hidden Parts (Apply Mask)", "mask.apply", "", Needs.Mask), M("_Delete Mask", "mask.delete", "", Needs.Mask)),
             Sub("_Arrange", M("Bring to _Front", "layer.top", "Ctrl+Shift+]", img), M("Bring F_orward", "layer.up", "Ctrl+]", img), M("Send _Backward", "layer.down", "Ctrl+[", img), M("Send to Bac_k", "layer.bottom", "Ctrl+Shift+[", img)),
@@ -146,7 +147,7 @@ public sealed partial class MainWindow
             item.IsEnabled = free && needs switch
             {
                 Needs.Selection => d!.Selection is not null, Needs.Undo => Editor.History.UndoLabel is not null, Needs.Redo => Editor.History.RedoLabel is not null, Needs.LayerBelow => d!.IndexOf(d.ActiveLayer.Id) > 0,
-                Needs.Mask => d!.ActiveLayer.Mask is not null, Needs.NoMask => d!.ActiveLayer.Mask is null, Needs.NoMaskSelection => d!.ActiveLayer.Mask is null && d.Selection is not null, _ => true,
+                Needs.Mask => d!.ActiveLayer.Mask is not null, Needs.Effects => d!.ActiveLayer.Effects is not null, Needs.NoMask => d!.ActiveLayer.Mask is null, Needs.NoMaskSelection => d!.ActiveLayer.Mask is null && d.Selection is not null, _ => true,
             };
             if (needs == Needs.KeptWork) item.IsEnabled = kept.Count > 0 && !Editor.Busy;
             if (needs == Needs.Undo) item.Header = "_Undo" + (Editor.History.UndoLabel is { } u ? " " + u.Replace("_", "__") : "");
@@ -363,6 +364,8 @@ public sealed partial class MainWindow
             {
                 if (Ready()) layersPanel.RenameActive();
             },
+            ["layer.effects"] = OutlineAndShadow,
+            ["layer.noEffects"] = Cmd("set_layer_effects"),
             ["mask.add"] = () => _ = AddMask(),
             ["mask.hideSelection"] = () => _ = AddMask("outside_selection"),
             ["mask.paint"] = () =>

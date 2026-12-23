@@ -42,7 +42,7 @@ public sealed partial class Editor
     static readonly HashSet<string> slow =
     [
         .. PixelOp.Names, "heal_area", "select_color", "fill_area", "feather_selection", "select_subject", "remove_background", "crop_image", "crop_to_selection", "resize_image",
-        "resize_canvas", "rotate_image", "flip_image", "flatten_image", "merge_down", "layer_via_copy", "add_layer_mask", "remove_layer_mask", "set_layer_mask", "invert_layer_mask", "select_polygon", "select_ellipse", "move_layer", "transform_layer", "draw_gradient",
+        "resize_canvas", "rotate_image", "flip_image", "flatten_image", "merge_down", "layer_via_copy", "add_layer_mask", "remove_layer_mask", "set_layer_mask", "invert_layer_mask", "set_layer_effects", "select_polygon", "select_ellipse", "move_layer", "transform_layer", "draw_gradient",
     ];
 
     (CommandInfo, Args) Prepare(string name, JsonNode? args, CommandSource source)
@@ -203,7 +203,8 @@ public sealed partial class Editor
                 string label = cut ? "Layer via Cut" : "Layer via Copy";
                 return History.Grouped(label, () =>
                 {
-                    var layer = new Layer(NameOr(a, cut ? "Cut layer" : "Copied layer"), Selection.Cut(from.Shown, D.Selection));
+                    var layer = new Layer(NameOr(a, cut ? "Cut layer" : "Copied layer"), Selection.Cut(from.Unhidden, D.Selection));
+                    layer.SetEffects(from.Effects);
                     if (cut) Paint(from, "Cut", Clear);
                     Insert(layer, D.IndexOf(from.Id) + 1, label);
                     return Ok(("layer_id", layer.Id), ("name", layer.Name));
@@ -217,7 +218,7 @@ public sealed partial class Editor
                 var below = D.Layers[i - 1];
                 return History.Grouped("Merge Down", () =>
                 {
-                    MergeMask(below, "Merge Down");
+                    MergeLook(below, "Merge Down");
                     if (top.Visible)
                         PaintWith(below, "Merge Down", c =>
                         {
@@ -450,7 +451,7 @@ public sealed partial class Editor
                 double sx = w / (double)D.Width, sy = ht / (double)D.Height;
                 return Transform("Image Size", w, ht, px => Resample.Resize(px, w, ht),
                     // Text stays editable when the picture is scaled evenly.
-                    t => Math.Abs(sx - sy) < 0.01 ? t with { X = t.X * sx, Y = t.Y * sy, Size = t.Size * sx, OutlineWidth = t.OutlineWidth * sx } : null);
+                    t => Math.Abs(sx - sy) < 0.01 ? t with { X = t.X * sx, Y = t.Y * sy, Size = t.Size * sx, OutlineWidth = t.OutlineWidth * sx } : null, Math.Sqrt(sx * sy));
             },
             ["resize_canvas"] = a =>
             {
@@ -494,6 +495,7 @@ public sealed partial class Editor
             },
         };
         AddMaskCommands(h);
+        AddEffectCommands(h);
         foreach (string op in PixelOp.Names)
             h[op] = a =>
             {

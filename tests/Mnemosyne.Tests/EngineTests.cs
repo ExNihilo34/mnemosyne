@@ -28,13 +28,13 @@ public class EngineTests
         foreach (var l in d.Layers) hash.AddBytes(l.Pixels.Data);
         foreach (var l in d.Layers) hash.AddBytes(l.Mask?.Pixels.Data ?? []);
         if (d.Selection is { } s) hash.AddBytes(s.Mask.Data);
-        return $"{d.Width}x{d.Height} active {d.IndexOf(d.ActiveLayerId)} " + string.Join(";", d.Layers.Select(l => $"{l.Id},{l.Name},{l.Visible},{l.Opacity},{l.BlendMode},{l.Text},{l.Mask is not null},{l.MaskOn}")) + $" sel {d.Selection?.Bounds} {hash.ToHashCode()}";
+        return $"{d.Width}x{d.Height} active {d.IndexOf(d.ActiveLayerId)} " + string.Join(";", d.Layers.Select(l => $"{l.Id},{l.Name},{l.Visible},{l.Opacity},{l.BlendMode},{l.Text},{l.Mask is not null},{l.MaskOn},{l.Effects}")) + $" sel {d.Selection?.Bounds} {hash.ToHashCode()}";
     }
 
     public static TheoryData<string, string> EveryChange => new()
     {
         { "add_layer", "{}" }, { "delete_layer", "{}" }, { "duplicate_layer", "{}" }, { "layer_via_copy", "{}" }, { "layer_via_copy", """{"cut":true}""" }, { "merge_down", "{}" }, { "flatten_image", "{}" },
-        { "add_layer_mask", "{}" }, { "add_layer_mask", """{"show":"outside_selection"}""" }, { "remove_layer_mask", """{"layer_id":"@text"}""" }, { "remove_layer_mask", """{"layer_id":"@text","apply":true}""" }, { "set_layer_mask", """{"layer_id":"@text","on":false}""" }, { "invert_layer_mask", """{"layer_id":"@text"}""" }, { "remove_background", """{"as_mask":true}""" },
+        { "set_layer_effects", """{"outline_width":4,"outline_color":"red","shadow_strength":0.5}""" }, { "add_layer_mask", "{}" }, { "add_layer_mask", """{"show":"outside_selection"}""" }, { "remove_layer_mask", """{"layer_id":"@text"}""" }, { "remove_layer_mask", """{"layer_id":"@text","apply":true}""" }, { "set_layer_mask", """{"layer_id":"@text","on":false}""" }, { "invert_layer_mask", """{"layer_id":"@text"}""" }, { "remove_background", """{"as_mask":true}""" },
         { "rename_layer", """{"layer_id":"@","name":"New name"}""" }, { "set_layer_visibility", """{"layer_id":"@","visible":false}""" }, { "set_layer_blend_mode", """{"layer_id":"@","blend_mode":"multiply"}""" }, { "set_layer_opacity", """{"layer_id":"@","opacity":0.4}""" },
         { "move_layer_in_stack", """{"direction":"top"}""" }, { "move_layer_in_stack", """{"direction":"bottom"}""" }, { "fill_layer", """{"color":"red"}""" }, { "clear_layer", "{}" },
         { "draw_rectangle", """{"x":5,"y":5,"width":70,"height":50,"fill":"blue","stroke":"white","corner_radius":6}""" }, { "draw_ellipse", """{"center_x":60,"center_y":45,"radius_x":20,"radius_y":25,"fill":"green"}""" },
@@ -357,8 +357,10 @@ public class EngineTests
     {
         var ed = Support.NewPicture(100, 80);
         Assert.True(ed.WaitForWork(TimeSpan.Zero));
-        var slow = ed.InBackground("Something slow", () => { Thread.Sleep(300); return 5; });
+        using var mayEnd = new ManualResetEventSlim(); // so it is surely still working, however busy the computer is
+        var slow = ed.InBackground("Something slow", () => { mayEnd.Wait(); return 5; });
         Assert.False(ed.WaitForWork(TimeSpan.FromMilliseconds(20)));
+        mayEnd.Set();
         Assert.True(ed.WaitForWork(TimeSpan.FromSeconds(5)));
         Assert.Equal(5, await slow);
         var broken = ed.InBackground<int>("Something broken", () => { Thread.Sleep(50); throw new CommandException("no"); });

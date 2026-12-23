@@ -23,7 +23,7 @@ public sealed class ImageDocument
     /// <summary>The last picture file it was saved to with all layers combined, and how many edits there were by then.</summary>
     public (string Name, int Changes)? Combined { get; set; }
     /// <summary>It has more in it than a picture file can hold: several layers, editable words or a mask.</summary>
-    public bool HasLayers => Layers.Count > 1 || Layers.Any(l => l.Text is not null || l.Mask is not null);
+    public bool HasLayers => Layers.Count > 1 || Layers.Any(l => l.Text is not null || l.Mask is not null || l.Effects is not null);
     /// <summary>Counts edits, so a save knows if more came in while it was writing.</summary>
     public int Changes { get; set; }
     public Selection? Selection { get; set; }
@@ -154,6 +154,7 @@ public sealed class ImageDocument
                 ["position_from_bottom"] = i,
             };
             if (l.Mask is not null) o["mask"] = l.MaskOn ? "hides parts of this layer" : "turned off";
+            if (l.Effects is { } e) o["effects"] = System.Text.Json.JsonSerializer.SerializeToNode(e);
             if (l.Text is { } t)
                 o["text"] = new JsonObject
                 {

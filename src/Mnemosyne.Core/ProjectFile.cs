@@ -42,6 +42,7 @@ public static class ProjectFile
                 ["name"] = l.Name, ["visible"] = l.Visible, ["opacity"] = l.Opacity, ["blend_mode"] = l.BlendMode,
                 ["text"] = l.Text is null ? null : JsonSerializer.SerializeToNode(l.Text),
             };
+            if (l.Effects is not null) head["effects"] = JsonSerializer.SerializeToNode(l.Effects);
             Add(i == 0 ? "" : ",");
             Add(head.ToJsonString(json)[..^1]);
             Add(",\"png\":\"");
@@ -121,6 +122,7 @@ public static class ProjectFile
             BlendMode = BlendModes.All.Any(m => m.Id == mode) ? mode : "normal",
         };
         if (o["mask"]?.GetValue<string>() is { } mask) layer.SetMask(new Layer("Mask", ReadPicture(mask, w, h)), o["mask_on"]?.GetValue<bool>() ?? true);
+        if (o["effects"] is JsonObject e && e.Deserialize<LayerEffects>()?.Checked() is { Any: true } effects) layer.SetEffects(effects);
         if (o["text"] is JsonObject t)
         {
             var text = t.Deserialize<TextSettings>();

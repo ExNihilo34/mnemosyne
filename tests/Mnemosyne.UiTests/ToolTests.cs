@@ -11,6 +11,46 @@ public class ToolTests
     }
 
     [UiFact]
+    public void Outline_and_shadow()
+    {
+        using var app = new Driver(size: (1366, 768));
+        app.NewImage(800, 600);
+        app.Menu("layer", "layer.effects");
+        app.WaitStatus("fills the whole picture");
+        app.Press("T");
+        app.ClickImage(100, 200);
+        app.Type("Hello");
+        app.Click("option-outline-and-shadow..."); // finishes the words first
+        app.Find("field-outline_width");
+        app.Shot("effects-start");
+        app.Set("field-outline_width", "8");
+        app.Click("field-outline_color");
+        app.Set("color-hex", "#ff0000");
+        app.Click("dialog-ok");
+        app.Shot("effects-outline");
+        app.Click("dialog-ok");
+        app.WaitStatus("Done: Outline and Shadow");
+        app.Shot("effects-done");
+        var with = app.Export();
+        Assert.True(with.Count(c => c == "#ff0000") > 500);
+        app.ClickImage(130, 230); // the words can still be changed, and the effects follow
+        app.Press("End");
+        app.Type(" you");
+        app.Press("Ctrl+Enter");
+        app.WaitStatus("Done");
+        Assert.True(app.Export().Count(c => c == "#ff0000") > with.Count(c => c == "#ff0000") * 1.2);
+        app.Shot("effects-longer");
+        app.Menu("layer", "layer.effects");
+        app.Set("field-outline_width", "30");
+        app.Press("Esc"); // cancel puts everything back
+        app.Menu("layer", "layer.noEffects");
+        app.WaitStatus("Done: Remove Outline and Shadow");
+        Assert.Equal(0, app.Export().Count(c => c == "#ff0000"));
+        app.Press("Ctrl+Z");
+        Assert.True(app.Export().Count(c => c == "#ff0000") > 500);
+    }
+
+    [UiFact]
     public void Fonts_show_what_they_look_like()
     {
         using var app = new Driver(size: (1366, 768));

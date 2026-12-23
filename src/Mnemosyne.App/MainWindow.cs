@@ -87,7 +87,7 @@ public sealed partial class MainWindow : Window, IShell
         connector = new ConnectorServer(store.Folder, (tool, args) => Dispatcher.InvokeAsync(() => calls.Call(tool, args)).Task.Unwrap());
 
         var typing = new Canvas { ClipToBounds = true };
-        typeTool = new TypeTool(this, typing);
+        typeTool = new TypeTool(this, typing, OutlineAndShadow);
         tools =
         [
             new MoveTool(this, () => Do("edit.transform")), new MarqueeTool(this), new LassoTool(this), new WandTool(this), new CropTool(this), new EyedropperTool(this),
@@ -132,7 +132,7 @@ public sealed partial class MainWindow : Window, IShell
         colorPanel = new ColorPanel(this, Palette);
         layersPanel = new LayersPanel(this, Do);
         aiPanel = new AiPanel(this, store, assistant, () => Do("ai.settings"));
-        RightClick(layersPanel.Rows, "edit.transform", "layer.rename", "layer.duplicate", "layer.delete", "-", "mask.add=Add _Mask", "mask.onOff", "mask.delete=Delete Mas_k", "-", "layer.top", "layer.up", "layer.down", "layer.bottom", "-", "layer.mergeDown", "layer.flatten");
+        RightClick(layersPanel.Rows, "edit.transform", "layer.effects", "layer.rename", "layer.duplicate", "layer.delete", "-", "mask.add=Add _Mask", "mask.onOff", "mask.delete=Delete Mas_k", "-", "layer.top", "layer.up", "layer.down", "layer.bottom", "-", "layer.mergeDown", "layer.flatten");
         RightClick(View, "edit.undo", "-", "edit.cut", "edit.copy", "edit.paste", "edit.transform", "-", "select.all=Select _All", "select.none", "select.inverse=_Invert Selection", "select.crop", "layer.viaCopy", "-", "view.fit", "view.actual");
         (colorBox, layersBox, aiBox) = (Box(colorPanel), Box(layersPanel), Box(aiPanel));
 

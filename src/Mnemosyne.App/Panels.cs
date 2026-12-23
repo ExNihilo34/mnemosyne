@@ -99,6 +99,7 @@ public sealed class LayersPanel : DockPanel
         public int MaskVersion = -1;
         public required TextBlock Words { get; init; }
         public required Border Badge { get; init; }
+        public required Border Dressed { get; init; }
         public required Grid Holder { get; init; }
         public int Version = -1;
         public bool Shown = true;
@@ -347,6 +348,14 @@ public sealed class LayersPanel : DockPanel
         RenderOptions.SetBitmapScalingMode(thumb, BitmapScalingMode.HighQuality);
         var words = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         var badge = new Border { Background = Ui.Brush("Accent"), CornerRadius = new CornerRadius(3), Padding = new Thickness(5, 1, 5, 1), Child = new TextBlock { Text = "T", Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 11 }, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Text layer: click its words with the Type tool to edit" };
+        var dressed = new Border { Background = Ui.Brush("Input"), BorderBrush = Ui.Brush("InputLine"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), Padding = new Thickness(4, 0, 4, 1), Margin = new Thickness(6, 0, 0, 0), Child = new TextBlock { Text = "fx", FontStyle = FontStyles.Italic, FontSize = 11 }, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, ToolTip = "Has an outline or a shadow. Click to change it." }.Named("effects-" + id, "Outline and shadow");
+        dressed.MouseLeftButtonUp += async (_, e) =>
+        {
+            e.Handled = true;
+            if (!shell.Ready()) return;
+            if (shell.Editor.Doc!.ActiveLayerId != id) await shell.Run("select_layer", new JsonObject { ["layer_id"] = id });
+            act("layer.effects");
+        };
         var thumbBox = new Border { Child = thumb, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(1), Background = Ui.Checker };
         thumb.Named("thumb-" + id, "Picture of the layer");
         thumbBox.MouseLeftButtonDown += (_, _) =>
@@ -365,8 +374,8 @@ public sealed class LayersPanel : DockPanel
             if (shell.Editor.Doc!.ActiveLayerId != id) await shell.Run("select_layer", new JsonObject { ["layer_id"] = id });
             act(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? "mask.onOff" : "mask.add");
         });
-        var holder = Ui.Table("30 50 Auto * Auto", "34", eye.At(), thumbBox.At(0, 1), mask.At(0, 2), words.At(0, 3), badge.At(0, 4));
-        var row = new Row { LayerId = id, Eye = eye, Thumb = thumb, ThumbBox = thumbBox, Mask = mask, MaskBox = maskBox, MaskThumb = maskThumb, MaskOff = maskOff, Words = words, Badge = badge, Holder = holder, Content = holder, ToolTip = "Drag to move the layer up or down. Double-click the name to rename it (F2)." };
+        var holder = Ui.Table("30 50 Auto * Auto Auto", "34", eye.At(), thumbBox.At(0, 1), mask.At(0, 2), words.At(0, 3), badge.At(0, 4), dressed.At(0, 5));
+        var row = new Row { LayerId = id, Eye = eye, Thumb = thumb, ThumbBox = thumbBox, Mask = mask, MaskBox = maskBox, MaskThumb = maskThumb, MaskOff = maskOff, Words = words, Badge = badge, Dressed = dressed, Holder = holder, Content = holder, ToolTip = "Drag to move the layer up or down. Double-click the name to rename it (F2)." };
         row.SetResourceReference(StyleProperty, typeof(ListBoxItem));
         ToolTipService.SetInitialShowDelay(row, 900);
         words.MouseLeftButtonDown += (_, e) =>
@@ -383,6 +392,7 @@ public sealed class LayersPanel : DockPanel
         r.Words.Text = l.Name;
         r.Words.Foreground = Ui.Brush(l.Visible ? "Text" : "Off");
         r.Badge.Visibility = l.Text is null ? Visibility.Collapsed : Visibility.Visible;
+        r.Dressed.Visibility = l.Effects is null ? Visibility.Collapsed : Visibility.Visible;
         AutomationProperties.SetName(r, l.Name + (l.Visible ? "" : " (hidden)"));
         if (r.Eye.Content is null || r.Shown != l.Visible)
         {
