@@ -2,6 +2,11 @@
 
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+## 2.12.0 (2026-12-23)
+- Double-click a slider to put it back: every slider in the adjustment and filter windows, layer opacity, brush opacity, and the size and angle of Free Transform and Crop.
+- The active layer always comes fully into view in the Layers panel, however many layers there are.
+- Checked with robots that clicked, dragged, typed and used menus at random in the real window, about 1,500 times: no errors.
+
 ## 2.11.0 (2026-12-23)
 - New: Layer > Outline and Shadow, also as a button in the Type tool. Give words, shapes or cut-out pictures an outline, a shadow or a glow, with a live preview. It follows every later change: edit the words and the outline goes along.
 - A small "fx" in the Layers panel shows which layers have one. Click it to change it.

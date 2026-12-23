@@ -67,6 +67,20 @@ public class ToolTests
         app.Shot("font-chosen");
         app.Press("Ctrl+Shift+A");
         app.Shot("sliders");
+        app.Set("field-warmth", "40");
+        app.Click("slide-warmth", times: 2); // a double-click puts one slider back
+        Driver.Wait(() => app.Text("field-warmth") == "0", "the slider to go back");
+        app.Press("Esc");
+        app.Click("layer-opacity-slider"); // 60 pixels from its left end
+        app.WaitStatus("Done: Layer Opacity");
+        Assert.InRange(int.Parse(app.Text("layer-opacity")), 30, 45);
+        app.Click("layer-opacity-slider", times: 2);
+        Driver.Wait(() => app.Text("layer-opacity") == "100", "the opacity to go back");
+        app.Press("Ctrl+T");
+        app.Set("option-turn", "30");
+        app.Press("Enter");
+        app.Click("option-turn-slider", times: 2);
+        Driver.Wait(() => app.Text("option-turn").StartsWith("0"), "the angle to go back");
         app.Press("Esc");
     }
 

@@ -275,6 +275,14 @@ public class MenuTests
         app.Click("right-select.none");
         app.Press("Ctrl+Z");
         app.WaitStatus("Undid: Deselect");
+        // With many layers the active one always comes into view.
+        for (int i = 0; i < 9; i++) app.Press("Ctrl+Shift+N");
+        app.Press("Ctrl+Shift+["); // send to back
+        app.WaitStatus("Done");
+        app.Settle();
+        var place = app.Find("layer-list").Current.BoundingRectangle;
+        Driver.Wait(() => app.Rows()[^1].Current.BoundingRectangle is { Height: > 20 } r && r.Top >= place.Top - 1 && r.Bottom <= place.Bottom + 1, "the active layer to be fully in view");
+        app.Shot("many-layers");
     }
 
     [UiFact]

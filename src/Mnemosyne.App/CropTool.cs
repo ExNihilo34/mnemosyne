@@ -50,7 +50,7 @@ public sealed class CropTool : Tool
     public override IReadOnlyList<Option> Options =>
     [
         new ChoiceOption("Shape", [.. shapes.Select(s => (s.Id, s.Name))], () => shape, PickShape),
-        new SliderOption("Straighten", -45, 45, 0.1, () => area?.Angle ?? 0, Straighten, v => $"{Math.Round(v, 1):0.#}°"),
+        new SliderOption("Straighten", -45, 45, 0.1, () => area?.Angle ?? 0, Straighten, v => $"{Math.Round(v, 1):0.#}°", Home: 0),
         new ButtonOption("Cancel", GiveUp, Tip: "Keep the whole picture (Esc)"),
         new ButtonOption("Crop", Apply, Primary: true, Tip: "Keep only what is inside the frame (Enter)"),
     ];

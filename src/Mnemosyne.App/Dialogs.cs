@@ -301,6 +301,7 @@ public sealed class Form : Dialog
                 get[f.Id] = () => Number(box.Text) is { } v ? v : null;
                 setNumber[f.Id] = v => box.Text = Show(v);
                 reset.Add(() => box.Text = Show(f.Value));
+                slider?.BackOnDoubleClick(() => box.Text = Show(f.Value));
                 if (slider is null) return Ui.Column(Ui.Words(f.Label).Margin(0, 0, 0, 4), box);
                 slider.MouseDoubleClick += (_, _) => box.Text = Show(f.Value);
                 if (f.Tip is { } tip)
@@ -429,7 +430,7 @@ public sealed class Info : Dialog
         ("Image", [("Ctrl+Shift+A", "Light and Color"), ("Ctrl+L", "Levels"), ("Ctrl+M", "Curves"), ("Ctrl+U", "Hue/Saturation"), ("Ctrl+I", "Invert"), ("Ctrl+Shift+U", "Desaturate"), ("Ctrl+Shift+L", "Auto Tone"), ("Ctrl+Alt+I", "Image Size"), ("Ctrl+Alt+C", "Canvas Size")]),
         ("View", [("Ctrl+= / Ctrl+-", "Zoom in / out"), ("Ctrl+0", "Fit on screen"), ("Ctrl+1", "Actual pixels"), ("Space+drag", "Move around"), ("Ctrl+mouse wheel", "Zoom"), ("F11", "Full screen")]),
         ("AI", [("Ctrl+/", "Ask the AI Assistant"), ("Ctrl+K", "AI Settings")]),
-        ("Other", [("Ctrl+,", "Preferences"), ("F1", "Getting Started"), ("Ctrl+F1", "This list")]),
+        ("Other", [("Double-click a slider", "Put it back"), ("Ctrl+,", "Preferences"), ("F1", "Getting Started"), ("Ctrl+F1", "This list")]),
     ];
 
     public static void Shortcuts(Window owner)

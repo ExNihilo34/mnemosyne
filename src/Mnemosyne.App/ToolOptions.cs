@@ -24,7 +24,7 @@ public sealed class Palette
 /// <summary>A setting shown in the bar above the picture.</summary>
 public abstract record Option(string Label);
 
-public sealed record SliderOption(string Label, double Min, double Max, double Step, Func<double> Get, Action<double> Set, Func<double, string> Format, bool Curved = false) : Option(Label);
+public sealed record SliderOption(string Label, double Min, double Max, double Step, Func<double> Get, Action<double> Set, Func<double, string> Format, bool Curved = false, double? Home = null) : Option(Label);
 
 public sealed record CheckOption(string Label, Func<bool> Get, Action<bool> Set) : Option(Label);
 
@@ -49,7 +49,7 @@ public sealed class BrushOptions(double size)
     [
         SizeOption,
         new SliderOption("Hardness", 0, 1, 0.01, () => Hardness, v => Hardness = v, v => $"{v * 100:0}%"),
-        new SliderOption("Opacity", 0.01, 1, 0.01, () => Opacity, v => Opacity = v, v => $"{v * 100:0}%"),
+        new SliderOption("Opacity", 0.01, 1, 0.01, () => Opacity, v => Opacity = v, v => $"{v * 100:0}%", Home: 1),
     ];
 }
 

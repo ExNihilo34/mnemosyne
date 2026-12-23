@@ -48,9 +48,9 @@ public sealed class TransformTool : Tool
 
     public override IReadOnlyList<Option> Options =>
     [
-        new SliderOption("Width", 0.01, 10, 0.01, () => Math.Abs(how.ScaleX), v => Stretch(v, null), v => $"{Tenth(v * 100):0.#}%", Curved: true),
-        new SliderOption("Height", 0.01, 10, 0.01, () => Math.Abs(how.ScaleY), v => Stretch(null, v), v => $"{Tenth(v * 100):0.#}%", Curved: true),
-        new SliderOption("Turn", -180, 180, 1, () => how.Angle, v => Set(how with { Angle = v }), v => $"{Tenth(v):0.#}°"),
+        new SliderOption("Width", 0.01, 10, 0.01, () => Math.Abs(how.ScaleX), v => Stretch(v, null), v => $"{Tenth(v * 100):0.#}%", Curved: true, Home: 1),
+        new SliderOption("Height", 0.01, 10, 0.01, () => Math.Abs(how.ScaleY), v => Stretch(null, v), v => $"{Tenth(v * 100):0.#}%", Curved: true, Home: 1),
+        new SliderOption("Turn", -180, 180, 1, () => how.Angle, v => Set(how with { Angle = v }), v => $"{Tenth(v):0.#}°", Home: 0),
         new CheckOption("Keep shape", () => keepShape, v => keepShape = v),
         new ButtonOption("Flip H", () => Set(how with { ScaleX = -how.ScaleX }), Tip: "Mirror left to right"),
         new ButtonOption("Flip V", () => Set(how with { ScaleY = -how.ScaleY }), Tip: "Mirror top to bottom"),

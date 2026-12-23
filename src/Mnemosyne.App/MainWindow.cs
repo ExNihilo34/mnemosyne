@@ -351,6 +351,13 @@ public sealed partial class MainWindow : Window, IShell
                     box.Text = o.Format(o.Get());
                     View.Overlay.InvalidateVisual();
                 };
+                if (o.Home is { } home)
+                    slider.BackOnDoubleClick(() =>
+                    {
+                        o.Set(home);
+                        Show();
+                        View.Overlay.InvalidateVisual();
+                    });
                 void Typed()
                 {
                     string t = new([.. box.Text.Where(c => char.IsAsciiDigit(c) || c is '.' or ',' || (c == '-' && o.Min < 0))]);

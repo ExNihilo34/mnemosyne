@@ -141,6 +141,8 @@ public sealed class LayersPanel : DockPanel
         };
         opacity.AddHandler(System.Windows.Controls.Primitives.Thumb.DragCompletedEvent, new System.Windows.Controls.Primitives.DragCompletedEventHandler((_, _) => EndDrag()));
         opacity.PreviewMouseLeftButtonUp += (_, _) => opacity.Dispatcher.BeginInvoke(EndDrag);
+        VirtualizingPanel.SetIsVirtualizing(list, false); // every row has a place, also those out of view: dragging and scrolling need it
+        opacity.BackOnDoubleClick(() => opacity.Value = 100);
         percent.LostKeyboardFocus += (_, _) => TypedOpacity();
         percent.GotKeyboardFocus += (_, _) => percent.SelectAll();
         percent.PreviewKeyDown += (_, e) =>
@@ -330,7 +332,8 @@ public sealed class LayersPanel : DockPanel
             if (list.SelectedItem is not Row s || s.LayerId != active.Id)
             {
                 list.SelectedItem = list.Items.Cast<Row>().First(r => r.LayerId == active.Id);
-                list.ScrollIntoView(list.SelectedItem);
+                // Later, because new rows have no size or place yet.
+                list.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => (list.SelectedItem as Row)?.BringIntoView());
             }
         }
         filling = false;

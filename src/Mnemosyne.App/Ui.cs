@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace Mnemosyne.App;
@@ -10,6 +11,19 @@ namespace Mnemosyne.App;
 /// <summary>Small helpers for building windows in code.</summary>
 public static class Ui
 {
+    /// <summary>A double-click on the slider puts it back.</summary>
+    public static void BackOnDoubleClick(this Slider slider, Action back)
+    {
+        bool twice = false;
+        slider.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler((_, e) => twice = e.ClickCount >= 2), true);
+        // Not before the button is up again: until then the slider still follows the mouse.
+        slider.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler((_, _) =>
+        {
+            if (twice) slider.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, back);
+            twice = false;
+        }), true);
+    }
+
     public static Brush Brush(string name) => (Brush)Application.Current.FindResource(name);
     public static Style Style(string name) => (Style)Application.Current.FindResource(name);
 
