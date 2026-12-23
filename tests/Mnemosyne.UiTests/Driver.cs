@@ -146,12 +146,13 @@ public sealed class Driver : IDisposable
 
         public bool Down(int code) => view.ReadByte(8 + code) != 0;
 
-        public void Picture(string file)
+        /// <summary>Asks for "picture" with a file name, or "drop" with the files to drop at the mouse.</summary>
+        public void Ask(params string[] wish)
         {
             string note = Path.Combine(Path.GetTempPath(), Name + ".txt");
-            File.WriteAllText(note, file);
+            File.WriteAllLines(note, wish);
             ask.Set();
-            done.WaitOne(8000);
+            Assert.True(done.WaitOne(8000), "no answer to: " + wish[0]);
             File.Delete(note);
         }
 
@@ -329,13 +330,13 @@ public sealed class Driver : IDisposable
         Thread.Sleep(15);
     }
 
-    public void ClickAt(double x, double y, int times = 1)
+    public void ClickAt(double x, double y, int times = 1, bool right = false)
     {
         MouseTo(x, y);
         for (int i = 0; i < times; i++)
         {
-            Button(true);
-            Button(false);
+            Button(true, right);
+            Button(false, right);
         }
         Thread.Sleep(60);
     }
@@ -375,6 +376,9 @@ public sealed class Driver : IDisposable
         return new Point(r.X + parts[1] + x * parts[0] / 100, r.Y + parts[2] + y * parts[0] / 100);
     }
 
+    /// <summary>The rows of the Layers panel, from the top.</summary>
+    public AutomationElement[] Rows() => [.. Find("layer-list").FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)).Cast<AutomationElement>()];
+
     public double Zoom => double.Parse(Find("canvas").Current.ItemStatus.Split('%')[0], CultureInfo.InvariantCulture) / 100;
 
     public void ClickImage(double x, double y, params string[] hold)
@@ -390,12 +394,16 @@ public sealed class Driver : IDisposable
         Hold(hold, () => DragScreen(screen));
     }
 
-    public void DragScreen(params Point[] at)
+    public void DragScreen(params Point[] at) => DragHolding(null, at);
+
+    /// <summary>Drags between places on the screen; "hold" happens at the end, with the button still down.</summary>
+    public void DragHolding(Action? hold, params Point[] at)
     {
         MouseTo(at[0].X, at[0].Y);
         Button(true);
         for (int i = 1; i < at.Length; i++)
             for (int s = 1; s <= 8; s++) MouseTo(at[i - 1].X + (at[i].X - at[i - 1].X) * s / 8, at[i - 1].Y + (at[i].Y - at[i - 1].Y) * s / 8);
+        hold?.Invoke();
         Button(false);
         Thread.Sleep(80);
     }
@@ -480,8 +488,10 @@ public sealed class Driver : IDisposable
     /// <summary>Picks a menu item by its id, by opening the menus with the mouse.</summary>
     public void Menu(string menu, string id)
     {
+        ExpandCollapseState State() => ((ExpandCollapsePattern)Find("menu-" + menu).GetCurrentPattern(ExpandCollapsePattern.Pattern)).Current.ExpandCollapseState;
         Click("menu-" + menu);
-        Thread.Sleep(120);
+        Wait(() => State() == ExpandCollapseState.Expanded, $"the {menu} menu to open");
+        Thread.Sleep(60);
         if (TryFind("do-" + id) is null)
         {
             // It is in one of the menus inside this one.
@@ -496,7 +506,7 @@ public sealed class Driver : IDisposable
         var item = Find("do-" + id);
         if (!item.Current.IsEnabled) throw new InvalidOperationException($"\"{id}\" is greyed out");
         Click(item, id);
-        Wait(() => ((ExpandCollapsePattern)Find("menu-" + menu).GetCurrentPattern(ExpandCollapsePattern.Pattern)).Current.ExpandCollapseState == ExpandCollapseState.Collapsed, "the menu to close");
+        Wait(() => State() == ExpandCollapseState.Collapsed, "the menu to close");
         Thread.Sleep(120);
     }
 
@@ -530,11 +540,25 @@ public sealed class Driver : IDisposable
         WaitStatus($"New image, {w} x {h}");
     }
 
+    /// <summary>Like Wait, with a picture and the state of things when it takes too long.</summary>
+    void WaitOrShow(Func<bool> done, string what, double seconds = 8)
+    {
+        try
+        {
+            Wait(done, what, seconds);
+        }
+        catch (TimeoutException e)
+        {
+            Shot("failed-waiting-" + Guid.NewGuid().ToString("N")[..4]);
+            throw new TimeoutException(e.Message + " " + Situation + " status: " + Status);
+        }
+    }
+
     /// <summary>Types a path into Windows' own Open or Save window.</summary>
     public void FileDialog(string path)
     {
         AutomationElement? dialog = null, box = null;
-        Wait(() =>
+        WaitOrShow(() =>
         {
             dialog = Root.FindFirst(TreeScope.Children, new PropertyCondition(AutomationElement.ClassNameProperty, "#32770"));
             box = dialog?.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)).Cast<AutomationElement>().FirstOrDefault(e => e.Current.AutomationId is "1001" or "1148");
@@ -582,7 +606,7 @@ public sealed class Driver : IDisposable
         Thread.Sleep(250);
         if (Hidden)
         {
-            hands!.Picture(Path.Combine(shots, name + ".png"));
+            hands!.Ask("picture", Path.Combine(shots, name + ".png"));
             return;
         }
         // Only Mnemosyne's own windows are drawn, one over the other, never what other programs show on the screen.
@@ -617,6 +641,33 @@ public sealed class Driver : IDisposable
         using var file = File.Create(Path.Combine(shots, name + ".png"));
         png.Save(file);
     }
+
+    /// <summary>Drops files on the middle of the window, like dragging them there from File Explorer.</summary>
+    public void DropFiles(params string[] files)
+    {
+        if (!Hidden) throw new InvalidOperationException("Only on the hidden desktop: scripts\\test.ps1 -Window");
+        var r = Find("canvas").Current.BoundingRectangle;
+        hands!.Move((int)(r.X + r.Width / 2), (int)(r.Y + r.Height / 2));
+        hands.Ask(["drop", .. files]);
+    }
+
+    public static bool CanDrop => Hidden;
+
+    /// <summary>What Windows does when the computer shuts down.</summary>
+    public void WindowsShutsDown()
+    {
+        EnumWindows((w, _) =>
+        {
+            if (!Mine(w)) return true;
+            if (SendMessageTimeoutW(w, 0x11, 0, 0, 0, 8000, out nint may) != 0) SendMessageTimeoutW(w, 0x16, may, 0, 0, 8000, out _);
+            return true;
+        }, 0);
+        if (!Process.WaitForExit(3000)) Process.Kill(); // so does Windows
+    }
+
+    [DllImport("user32.dll")] static extern nint SendMessageTimeoutW(nint w, int msg, nint a, nint b, int flags, int milliseconds, out nint result);
+
+    public void AskToClose() => PostMessage(Window, 0x10, 0, 0);
 
     public void Close(string? answer = null)
     {

@@ -32,8 +32,9 @@ $groups = [ordered]@{
   Tools2 = 'FullyQualifiedName~ToolTests&FullyQualifiedName!~ToolTests.Painting&FullyQualifiedName!~ToolTests.Fill'
   Menus1 = 'FullyQualifiedName~MenuTests.Commands'
   Menus2 = 'FullyQualifiedName~MenuTests&FullyQualifiedName!~MenuTests.Commands'
-  Files  = 'FullyQualifiedName~UiTests.FileTests'
-  Rest   = 'FullyQualifiedName!~ToolTests&FullyQualifiedName!~MenuTests&FullyQualifiedName!~UiTests.FileTests'
+  Files  = 'FullyQualifiedName~UiTests.FileTests|FullyQualifiedName~ClosingTests.Dropped|FullyQualifiedName~ClosingTests.When'
+  Slow   = 'FullyQualifiedName~ClosingTests.Closing|FullyQualifiedName~ClosingTests.Killed|FullyQualifiedName~QuickInput'
+  Rest   = 'FullyQualifiedName!~ToolTests&FullyQualifiedName!~MenuTests&FullyQualifiedName!~UiTests.FileTests&FullyQualifiedName!~ClosingTests&FullyQualifiedName!~QuickInput'
 }
 $running = foreach ($name in $groups.Keys) {
   $log = Join-Path $out "$name.log"

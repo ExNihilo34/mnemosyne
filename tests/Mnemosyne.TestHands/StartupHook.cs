@@ -10,13 +10,15 @@ using System.Windows.Threading;
 /// <summary>
 /// Gives the tested program a mouse and keyboard of its own, so tests can run on a desktop nobody sees while the person
 /// at the computer keeps the real ones. The tests post ordinary Windows messages; this answers Windows Presentation
-/// Foundation's questions "where is the mouse?" and "is Ctrl down?" from a small piece of shared memory:
-/// x, y (two ints), then 256 bytes, one for each key. It also takes pictures of the program's own windows.
+/// Foundation's questions "where is the mouse?" and "is Ctrl down?". Like in Windows itself, the answers follow the
+/// messages the program has already taken, so a program that is busy for a moment still sees Ctrl+S as Ctrl+S.
+/// Shared memory holds x, y (two ints) for dropping files. It also takes pictures of the program's own windows.
 /// </summary>
 internal static unsafe class StartupHook
 {
     static int* shared;
-    static byte* keys;
+    static readonly byte[] keys = new byte[256];
+    static int mouseX, mouseY;
 
     public static void Initialize()
     {
@@ -26,7 +28,7 @@ internal static unsafe class StartupHook
         byte* p = null;
         view.SafeMemoryMappedViewHandle.AcquirePointer(ref p);
         shared = (int*)p;
-        keys = p + 8;
+        SetWindowsHookExW(3, (nint)(delegate* unmanaged<int, nint, Message*, nint>)&Follow, 0, GetCurrentThreadId()); // sees every message taken, also by Windows' own file windows
         nint user = NativeLibrary.Load("user32.dll");
         Answer(user, "GetCursorPos", (nint)(delegate* unmanaged<int*, int>)&GetCursorPos);
         Answer(user, "GetKeyState", (nint)(delegate* unmanaged<int, short>)&GetKeyState);
@@ -37,14 +39,51 @@ internal static unsafe class StartupHook
         Answer(ole, "OleSetClipboard", (nint)(delegate* unmanaged<nint, int>)&SetClipboard);
         Answer(ole, "OleGetClipboard", (nint)(delegate* unmanaged<nint*, int>)&GetClipboard);
         Answer(ole, "OleFlushClipboard", (nint)(delegate* unmanaged<int>)&FlushClipboard);
+        Answer(ole, "RegisterDragDrop", (nint)(delegate* unmanaged<nint, nint, int>)&RegisterDragDrop);
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly; // the graphics card doesn't draw on a hidden desktop
-        new Thread(() => TakePictures(name)) { IsBackground = true }.Start();
+        new Thread(() => Listen(name)) { IsBackground = true }.Start();
     }
+
+    /// <summary>Remembers what each message says about the keys and the mouse, before the program handles it.</summary>
+    [UnmanagedCallersOnly]
+    static nint Follow(int code, nint removed, Message* m)
+    {
+        if (code != 0 || removed == 0) return CallNextHookEx(0, code, removed, (nint)m);
+        int key = (int)m->Key & 255;
+        switch (m->Kind)
+        {
+            case 0x100 or 0x104 or 0x101 or 0x105:
+                byte down = (byte)(m->Kind is 0x100 or 0x104 ? 1 : 0);
+                keys[key] = down;
+                if (key is >= 0x10 and <= 0x12) keys[0xA0 + (key - 0x10) * 2] = down; // left Shift, left Ctrl, left Alt
+                break;
+            case >= 0x200 and <= 0x205:
+                if (m->Kind is 0x201 or 0x202) keys[1] = (byte)(m->Kind == 0x201 ? 1 : 0);
+                if (m->Kind is 0x204 or 0x205) keys[2] = (byte)(m->Kind == 0x204 ? 1 : 0);
+                var at = (X: (int)(short)(m->More & 0xFFFF), Y: (int)(short)(m->More >> 16 & 0xFFFF));
+                ClientToScreen(m->Window, &at);
+                (mouseX, mouseY) = at;
+                break;
+        }
+        return CallNextHookEx(0, code, removed, (nint)m);
+    }
+
+    [DllImport("user32.dll")]
+    static extern nint SetWindowsHookExW(int kind, nint function, nint module, uint thread);
+
+    [DllImport("user32.dll")]
+    static extern nint CallNextHookEx(nint hook, int code, nint a, nint b);
+
+    [DllImport("kernel32.dll")]
+    static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    static extern int ClientToScreen(nint window, void* point);
 
     [UnmanagedCallersOnly]
     static int GetCursorPos(int* p)
     {
-        (p[0], p[1]) = (shared[0], shared[1]);
+        (p[0], p[1]) = (mouseX, mouseY);
         return 1;
     }
 
@@ -95,6 +134,33 @@ internal static unsafe class StartupHook
     [UnmanagedCallersOnly]
     static int FlushClipboard() => 0;
 
+    // Dropping files: keeps what the window gave Windows for this, and calls it the way File Explorer's drag does.
+
+    static readonly Dictionary<nint, nint> dropTargets = [];
+
+    [UnmanagedCallersOnly]
+    static int RegisterDragDrop(nint window, nint target)
+    {
+        Marshal.AddRef(target);
+        dropTargets[window] = target;
+        return 0;
+    }
+
+    static void DropFiles(string[] files)
+    {
+        long at = (uint)shared[0] | (long)shared[1] << 32;
+        nint target = dropTargets[new WindowInteropHelper(Application.Current.MainWindow).Handle];
+        nint data = Marshal.GetComInterfaceForObject<DataObject, System.Runtime.InteropServices.ComTypes.IDataObject>(new DataObject(DataFormats.FileDrop, files));
+        void** does = *(void***)target;
+        uint effect = 1 | 2 | 4; // copy, move and link are allowed
+        ((delegate* unmanaged<nint, nint, uint, long, uint*, int>)does[3])(target, data, 1, at, &effect);
+        effect = 7;
+        ((delegate* unmanaged<nint, uint, long, uint*, int>)does[4])(target, 1, at, &effect);
+        if (effect == 0) ((delegate* unmanaged<nint, int>)does[5])(target); // not welcome here
+        else ((delegate* unmanaged<nint, nint, uint, long, uint*, int>)does[6])(target, data, 0, at, &effect);
+        Marshal.Release(data);
+    }
+
     [DllImport("kernel32.dll")]
     static extern bool VirtualProtect(nint at, nint size, uint how, out uint before);
 
@@ -109,18 +175,20 @@ internal static unsafe class StartupHook
         VirtualProtect((nint)at, 12, before, out _);
     }
 
-    /// <summary>The tests write a file name and raise a signal; the picture is there when the second signal comes.</summary>
-    static void TakePictures(string name)
+    /// <summary>The tests write what they want and raise a signal; it is done when the second signal comes.</summary>
+    static void Listen(string name)
     {
         using var ask = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-ask");
         using var done = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-done");
         while (true)
         {
             ask.WaitOne();
-            string file = File.ReadAllText(Path.Combine(Path.GetTempPath(), name + ".txt"));
+            var wish = File.ReadAllLines(Path.Combine(Path.GetTempPath(), name + ".txt"));
+            string file = wish[1];
             try
             {
-                Application.Current.Dispatcher.Invoke(() => Draw(file), DispatcherPriority.ContextIdle);
+                if (wish[0] == "drop") Application.Current.Dispatcher.Invoke(() => DropFiles(wish[1..]));
+                else Application.Current.Dispatcher.Invoke(() => Draw(file), DispatcherPriority.ContextIdle);
             }
             catch (Exception e)
             {

@@ -244,4 +244,68 @@ public class EngineTests
         Assert.False(ed.Busy);
         Assert.Equal(["Rectangle", "Gaussian Blur"], ed.History.Done);
     }
+
+    [Fact]
+    public void Painting_on_text_can_get_a_layer_of_its_own()
+    {
+        var ed = Support.NewPicture(100, 80);
+        ed.Run("add_text_layer", """{"text":"Hi","x":10,"y":10,"size":30}""");
+        var words = ed.Doc!.ActiveLayer;
+        string before = State(ed);
+        int steps = ed.History.Done.Count;
+        var brush = new StrokeSettings { Kind = StrokeKind.Paint, Size = 20, Hardness = 1, Opacity = 1, Color = CssColor.Parse("#ff0000") };
+
+        ed.BeginStroke(words, brush, onNewLayer: true);
+        ed.AddToStroke(50, 40);
+        ed.CancelStroke();
+        Assert.Equal(before, State(ed));
+
+        ed.BeginStroke(words, brush, onNewLayer: true);
+        ed.AddToStroke(-500, -500); // nothing painted
+        ed.EndStroke("Brush");
+        Assert.Equal(before, State(ed));
+        Assert.Equal(steps, ed.History.Done.Count);
+
+        ed.BeginStroke(words, brush, onNewLayer: true);
+        ed.AddToStroke(50, 40);
+        ed.EndStroke("Brush");
+        Assert.Equal(3, ed.Doc.Layers.Count);
+        Assert.Equal(2, ed.Doc.IndexOf(ed.Doc.ActiveLayerId)); // right above the words
+        Assert.Equal("Hi", words.Text!.Text);
+        string after = State(ed);
+        Assert.Equal(steps + 1, ed.History.Done.Count);
+        ed.Undo();
+        Assert.Equal(before, State(ed));
+        ed.Redo();
+        Assert.Equal(after, State(ed));
+    }
+
+    [Fact]
+    public void It_says_when_words_become_pixels()
+    {
+        var ed = Support.NewPicture(100, 80);
+        var told = new List<string>();
+        ed.WordsBecamePixels += l => told.Add(l.Name);
+        ed.Run("add_text_layer", """{"text":"Hi","x":10,"y":10,"size":30}""");
+        ed.Run("filter_gaussian_blur", """{"radius":4}""");
+        Assert.Single(told);
+        ed.Undo();
+        ed.Redo();
+        ed.Run("invert_colors", "{}"); // already pixels now
+        Assert.Single(told);
+    }
+
+    [Fact]
+    public async Task Waiting_for_slow_work_ends_with_a_whole_picture()
+    {
+        var ed = Support.NewPicture(100, 80);
+        Assert.True(ed.WaitForWork(TimeSpan.Zero));
+        var slow = ed.InBackground("Something slow", () => { Thread.Sleep(300); return 5; });
+        Assert.False(ed.WaitForWork(TimeSpan.FromMilliseconds(20)));
+        Assert.True(ed.WaitForWork(TimeSpan.FromSeconds(5)));
+        Assert.Equal(5, await slow);
+        var broken = ed.InBackground<int>("Something broken", () => { Thread.Sleep(50); throw new CommandException("no"); });
+        Assert.True(ed.WaitForWork(TimeSpan.FromSeconds(5)));
+        await Assert.ThrowsAsync<CommandException>(() => broken);
+    }
 }

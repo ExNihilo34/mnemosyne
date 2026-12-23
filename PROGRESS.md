@@ -5,10 +5,10 @@ If you lose context or restart: read this file, check the clock, and continue fr
 ## Status
 
 - Started: Tuesday, December 22, 2026, 11:49 PM Pacific
-- Current version: 2.0.0 (native, C#)
-- Last stable version: 2.0.0
-- Counted runs so far: 1
-- Working on: Run 2
+- Current version: 2.1.0 (native, C#)
+- Last stable version: 2.1.0
+- Counted runs so far: 2
+- Working on: Run 3
 
 ## Backup of the old version (tested)
 
@@ -62,7 +62,7 @@ Status: ☐ not rebuilt yet, ☑ rebuilt and tested, ◐ rebuilt, partly tested.
 - ☑ Open mnem, png, jpg, webp, gif, bmp; size limits; oversized pictures open smaller
 - ☑ Open Recent and Clear Recent
 - ☑ Save, Save As (mnem, png, jpg, webp)
-- ◐ Drag and drop pictures and projects (built; a real drop from another window is not tested yet)
+- ☑ Drag and drop pictures and projects (tested through the same Windows interface File Explorer uses, not with File Explorer itself)
 - ☑ Open a file passed to the program, one window only
 - ☑ Unsaved changes question, `*` in the title
 - ☑ Crash recovery and autosave
@@ -129,13 +129,16 @@ How to run them: `scripts\test.ps1 -Window`. The window tests run on a hidden de
 
 ## Open problems
 
-- Not tested yet: dropping a file from another window, closing in the middle of a long task, a real Stable Diffusion server, a real Claude request (costs money).
+- Not tested yet: dropping a file from File Explorer itself, a real Stable Diffusion server, a real Claude request (costs money).
 - The setup file is not signed (that needs a paid certificate), so Windows shows a warning the first time.
 - The weekly task outside this folder still describes the old toolkit (npm, Electron). It needs new instructions: .NET, `scripts\build.ps1`, `scripts\test.ps1`.
 - The desktop icon of version 1 opens a tiny starter in `node_modules\electron\dist\electron.exe` (not in Git), which opens `app\Mnemosyne.exe`. After Help > Add to Start Menu and Desktop has replaced the icon, `node_modules` can go.
 
+- The setup file test failed 3 times while many tests ran at once and passed 12 times in a row afterwards. It now says what it saw if it happens again.
+
 ## Failed approaches
 
+- Telling the tested program about pressed keys through shared memory: Ctrl was sometimes let go before the program had read the S of Ctrl+S. The test keyboard now follows the messages themselves.
 - One-file program without unpacking all content: crashed at start (DirectWriteForwarder.dll, BadImageFormatException) in every variant except `IncludeAllContentForSelfExtract`.
 - Window tests with the real mouse: they fought with the person using the computer. Now they run on a hidden desktop.
 - A Windows "window station" of its own for the tests: WPF shows no windows there. A desktop inside the normal station works.
@@ -152,6 +155,7 @@ How to run them: `scripts\test.ps1 -Window`. The window tests run on a hidden de
 | Run | Version | Time | What | Result |
 | --- | --- | --- | --- | --- |
 | 1 | 2.0.0 | 11:49 PM to 1:37 AM | Native rebuild of everything in 1.1.0, plus Clone Stamp, live previews, safer recovery, single-file setup | Stable |
+| 2 | 2.1.0 | 1:37 AM to 1:56 AM | Painting over text keeps the words editable. Closing or shutting down in the middle of a task loses nothing. Tests moved to a hidden desktop | Stable: 231 unit tests and all 26 window tests pass |
 
 ## The request, word for word
 

@@ -64,9 +64,22 @@ public sealed class InstallTests : IDisposable
         Assert.Equal(program, Target(Path.Combine(folder, "Desktop", "Mnemosyne.lnk")), ignoreCase: true);
         // The setup file starts the installed program by itself.
         Process? started = null;
-        Driver.Wait(() => (started = Process.GetProcessesByName("Mnemosyne").FirstOrDefault(p => string.Equals(p.MainModule?.FileName, program, StringComparison.OrdinalIgnoreCase))) is { } p && p.MainWindowHandle != 0, "the installed program", 15);
-        started!.CloseMainWindow();
-        Assert.True(started.WaitForExit(8000));
+        bool IsIt(Process p)
+        {
+            try
+            {
+                return string.Equals(p.MainModule?.FileName, program, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return false; } // just starting or just gone
+        }
+        Driver.Wait(() => (started = Process.GetProcessesByName("Mnemosyne").FirstOrDefault(IsIt)) is { } p && p.MainWindowHandle != 0, "the installed program", 15);
+        nint window = started!.MainWindowHandle;
+        bool asked = started.CloseMainWindow();
+        if (!started.WaitForExit(8000))
+        {
+            started.Refresh();
+            Assert.Fail($"The installed program is still open: close sent {asked} to window {window}, now {started.MainWindowHandle} \"{started.MainWindowTitle}\", answers {started.Responding}, processor time {started.TotalProcessorTime.TotalSeconds:0.0} s");
+        }
         var remove = new ProcessStartInfo(program, "--uninstall --quiet") { UseShellExecute = false };
         remove.Environment["MNEMOSYNE_INSTALL_TEST"] = folder;
         Process.Start(remove)!.WaitForExit(15000);

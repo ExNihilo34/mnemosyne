@@ -194,11 +194,14 @@ public sealed class BrushTool(IShell s, StrokeKind kind) : Tool(s,
             }
             offset ??= ((int)Math.Round(source.Value.X - p.X), (int)Math.Round(source.Value.Y - p.Y));
         }
+        // Paint on a text layer gets a layer of its own, or the words could never be edited again.
+        bool own = kind == StrokeKind.Paint && layer.Text is not null;
+        if (own) Shell.Status("Painting on a new layer, so your words can still be edited.");
         Editor.BeginStroke(layer, new StrokeSettings
         {
             Kind = kind, Size = Brush.Size, Hardness = Brush.Hardness, Opacity = Brush.Opacity, Color = CssColor.Parse(Shell.Palette.Foreground),
             OffsetX = offset?.X ?? 0, OffsetY = offset?.Y ?? 0,
-        });
+        }, onNewLayer: own);
         if (p.Shift && last is { } from) Editor.AddToStroke(from.X, from.Y);
         Move(p);
     }

@@ -226,10 +226,32 @@ public sealed partial class Editor
     StrokeSession? stroke;
 
     /// <summary>Starts a stroke that follows the mouse. Finish it with <see cref="EndStroke"/>.</summary>
-    public void BeginStroke(Layer layer, StrokeSettings settings)
+    /// <summary>Starts painting. With onNewLayer the paint gets a layer of its own right above this one, in the same undo step.</summary>
+    public void BeginStroke(Layer layer, StrokeSettings settings, bool onNewLayer = false)
     {
         CancelStroke();
+        if (onNewLayer)
+        {
+            var fresh = new Layer($"Layer {D.Layers.Count}", D.Width, D.Height);
+            strokeLayer = (fresh, D.IndexOf(layer.Id) + 1, D.ActiveLayerId);
+            D.Layers.Insert(strokeLayer.Value.Index, fresh);
+            D.ActiveLayerId = fresh.Id;
+            Notify(Change.Layers);
+            layer = fresh;
+        }
         stroke = new StrokeSession(layer, D.Selection, settings);
+    }
+
+    (Layer Layer, int Index, string Before)? strokeLayer;
+
+    /// <summary>Takes the stroke's own layer out again; what was painted goes in as one step, or not at all.</summary>
+    void TakeStrokeLayerOut()
+    {
+        if (strokeLayer is not { } own) return;
+        strokeLayer = null;
+        D.Layers.Remove(own.Layer);
+        D.ActiveLayerId = own.Before;
+        Notify(Change.Layers | Change.Pixels, D.Bounds);
     }
 
     public bool InStroke => stroke is not null;
@@ -249,6 +271,7 @@ public sealed partial class Editor
         var area = stroke.Cancel();
         stroke = null;
         Notify(Change.Pixels, area);
+        TakeStrokeLayerOut();
         Flush();
     }
 
@@ -257,7 +280,13 @@ public sealed partial class Editor
     {
         if (stroke is not { } session) return;
         stroke = null;
-        CommitStroke(session, label);
+        if (strokeLayer is { } own)
+        {
+            bool painted = session.Finish().Any(part => !ChangedBox(own.Layer.Pixels, part.Item2, part.Item1).IsEmpty);
+            TakeStrokeLayerOut();
+            if (painted) Insert(own.Layer, own.Index, label);
+        }
+        else CommitStroke(session, label);
         Flush();
     }
 
@@ -286,6 +315,7 @@ public sealed partial class Editor
         }
         foreach (var p in parts) Edited(Change.Pixels, p.Box);
         Notify(change);
+        if (text is not null) WordsBecamePixels?.Invoke(layer);
         History.Record(new HistoryEntry(label, () => Apply(false, text), () => Apply(true, null), parts.Sum(p => p.Box.Area * 8)));
     }
 }

@@ -1,6 +1,6 @@
 # Opens version 1.1.0, the last one before the rebuild, from its backup in the backups folder.
 # The first time it unpacks the backup into the "old" folder, which takes a minute or two and about 500 MB.
-# Version 1 and version 2 keep their settings apart. Version 1 opens .mnem projects made by version 2 as well.
+# Version 1 and version 2 keep their settings apart, so both can be used.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $old = Join-Path $root 'old\Mnemosyne_v1.1.0'

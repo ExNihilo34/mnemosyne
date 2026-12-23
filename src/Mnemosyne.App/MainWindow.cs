@@ -153,11 +153,13 @@ public sealed partial class MainWindow : Window, IShell
         // ---------- joining it all together ----------
         busyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         busyTimer.Tick += (_, _) => ShowBusy();
+        Editor.WordsBecamePixels += layer => Dispatcher.BeginInvoke(() => Status($"The words on \"{layer.Name}\" are now part of the picture. To edit them again, undo this (Ctrl+Z)."), System.Windows.Threading.DispatcherPriority.Background);
         Editor.BusyChanged += () => Dispatcher.BeginInvoke(() =>
         {
             TellProgress();
             if (Editor.Busy) busyTimer.Start();
             else HideBusy();
+            CloseIfAsked();
         });
         Editor.Changed += OnEditorChanged;
         View.ViewChanged += ShowZoom;

@@ -2,6 +2,13 @@
 
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+## 2.1.0 (2026-12-23)
+- Painting with the Brush while a text layer is active now goes on a new layer right above it, so the words stay editable. Before, they silently turned into ordinary pixels.
+- When an edit has to turn words into pixels (Invert, Gaussian Blur and the like, on a text layer), Mnemosyne now says so and how to get them back.
+- Closing Mnemosyne during a slow task no longer asks you to try again later: it finishes the task and then closes by itself, after asking about unsaved work.
+- When Windows shuts down during a slow task, Mnemosyne waits for it (up to 3 seconds) and still keeps a copy of your unsaved work, including words you were just typing.
+- The tests that use the real window now run on a hidden desktop with a mouse, keyboard and clipboard of their own, so they no longer get in the way. New ones: dropping files, closing in the middle of a task, Windows shutting down, and being killed while saving.
+
 ## 2.0.0 (2026-12-23)
 Mnemosyne was rebuilt from the ground up as a native Windows program. It used to be a web page inside a hidden copy of the Chrome browser (Electron); now it is a normal Windows program (C#, .NET 11, WPF, with the Skia drawing library). Everything it could do is still there, and your projects, settings, recent files and saved Claude key carry over by themselves.
 

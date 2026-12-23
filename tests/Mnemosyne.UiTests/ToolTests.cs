@@ -238,4 +238,32 @@ public class ToolTests
         var p = app.Export();
         Assert.Equal(0, p.Count(c => c != "#ffffff"));
     }
+
+    [UiFact]
+    public void Painting_over_words_keeps_them_editable()
+    {
+        using var app = new Driver(size: (1366, 768));
+        app.NewImage(800, 600);
+        app.Press("T");
+        app.ClickImage(100, 150);
+        app.Type("Hello");
+        app.Press("Ctrl+Enter");
+        app.Press("B");
+        app.Drag([(80, 300), (500, 300)]);
+        Assert.Contains("Painting on a new layer", app.Status);
+        Driver.Wait(() => app.LastStep == "Brush", "the stroke");
+        app.Shot("painted-by-words");
+        app.Press("Ctrl+Z"); // one step takes the paint and its layer away
+        app.WaitStatus("Undid: Brush");
+        app.Menu("image", "adjust.invert"); // this has to change the words themselves, so it says so
+        app.WaitStatus("are now part of the picture");
+        app.Shot("words-became-pixels");
+        app.Press("Ctrl+Z");
+        app.WaitStatus("Undid: Invert");
+        app.Press("T");
+        app.ClickImage(130, 160);
+        Assert.Equal("Hello", app.Text("typing-box"));
+        app.Press("Esc");
+        app.Close("don't-save");
+    }
 }

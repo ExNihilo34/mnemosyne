@@ -34,6 +34,9 @@ public sealed partial class Editor
     /// <summary>Raised after every command, on the thread that called <see cref="Flush"/>.</summary>
     public event Action<Change, IntRect>? Changed;
 
+    /// <summary>An edit turned a text layer into ordinary pixels, so its words can't be edited any more. May come from another thread.</summary>
+    public event Action<Layer>? WordsBecamePixels;
+
     readonly object pendingLock = new();
     Change pending;
     IntRect pendingArea;
@@ -199,6 +202,7 @@ public sealed partial class Editor
         }
         Touch(layer, box);
         Notify(change);
+        if (text is not null) WordsBecamePixels?.Invoke(layer);
         History.Record(new HistoryEntry(label, () => Apply(before, text), () => Apply(after, null), box.Area * 8));
     }
 

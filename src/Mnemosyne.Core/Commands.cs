@@ -85,6 +85,21 @@ public sealed partial class Editor
         return await InBackground(cmd.Label, () => Finish(name, checkedArgs));
     }
 
+    Task? background;
+
+    /// <summary>For when Windows shuts down: waits until the picture is whole again. False if that takes too long.</summary>
+    public bool WaitForWork(TimeSpan atMost)
+    {
+        try
+        {
+            return background?.Wait(atMost) ?? true;
+        }
+        catch (AggregateException)
+        {
+            return true; // the work failed, and failed work leaves the picture as it was
+        }
+    }
+
     /// <summary>Runs work off the window's thread. Nothing else may change the picture until it is done.</summary>
     public async Task<T> InBackground<T>(string label, Func<T> work)
     {
@@ -95,10 +110,13 @@ public sealed partial class Editor
         BusyChanged?.Invoke();
         try
         {
-            return await Task.Run(work);
+            var task = Task.Run(work);
+            background = task;
+            return await task;
         }
         finally
         {
+            background = null;
             Busy = false;
             BusyLabel = null;
             BusyChanged?.Invoke();

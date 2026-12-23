@@ -98,6 +98,7 @@ public sealed partial class MainWindow
         {
             fileWork = null;
             HideBusy();
+            CloseIfAsked();
         }
     }
 
@@ -403,6 +404,16 @@ public sealed partial class MainWindow
 
     // ---------- closing ----------
 
+    bool closeWhenDone;
+
+    /// <summary>After a slow task: closes the window if that was asked for meanwhile.</summary>
+    void CloseIfAsked()
+    {
+        if (!closeWhenDone || fileWork is not null || Editor.Busy) return;
+        closeWhenDone = false;
+        Dispatcher.BeginInvoke(Close, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
     async void OnClosing(object? sender, CancelEventArgs e)
     {
         if (!closeNow)
@@ -410,7 +421,8 @@ public sealed partial class MainWindow
             if (fileWork is not null || Editor.Busy)
             {
                 e.Cancel = true;
-                Status("Mnemosyne is still finishing something. Close it again in a moment.");
+                closeWhenDone = true;
+                Status($"Mnemosyne closes as soon as this is done: {(Editor.BusyLabel ?? fileWork)!.TrimEnd('.')}.");
                 return;
             }
             typeTool.Finish();
@@ -435,7 +447,11 @@ public sealed partial class MainWindow
     public void SessionEnding()
     {
         ending = closeNow = true;
-        if (Editor.Doc is not { Dirty: true } d || Editor.Busy) return;
+        // Windows gives a program about five seconds. If a slow task needs longer, the last automatic copy has to do.
+        if (!Editor.WaitForWork(TimeSpan.FromSeconds(3))) return;
+        typeTool.Finish();
+        View.CancelDrag();
+        if (Editor.Doc is not { Dirty: true } d) return;
         try
         {
             recovery.Save(ProjectFile.Write(d, 1), d.Name);
