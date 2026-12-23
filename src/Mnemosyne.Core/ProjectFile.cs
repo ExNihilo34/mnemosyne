@@ -11,6 +11,9 @@ namespace Mnemosyne.Core;
 /// </summary>
 public static class ProjectFile
 {
+    /// <summary>A file that keeps the layers.</summary>
+    public static bool Is(string? path) => path is not null && path.EndsWith(".mnem", StringComparison.OrdinalIgnoreCase);
+
     public const long MaxProjectBytes = 500L * 1024 * 1024;
     const int FormatVersion = 1;
 

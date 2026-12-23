@@ -224,9 +224,23 @@ public sealed partial class MainWindow
     async Task<bool> MayReplace()
     {
         FinishWork();
-        if (Editor.Doc is not { Dirty: true } d) return true;
-        int a = Ask.Show(this, "Unsaved changes", $"\"{d.Name}\" has unsaved changes.", "Do you want to save them first?", "Cancel", "Don't save", "Save");
-        return a == 1 || (a == 2 && await Save());
+        return await MayLeave("Unsaved changes", "Do you want to save them first?");
+    }
+
+    /// <summary>Asks what to do with unsaved work. True when it is safe, or not wanted.</summary>
+    async Task<bool> MayLeave(string title, string question)
+    {
+        while (Editor.Doc is { Dirty: true } d)
+        {
+            // Saved as a PNG or JPEG since the last change: then only the separate layers would be lost.
+            bool onlyLayers = d.Combined is { } c && c.Changes == d.Changes && d.HasLayers;
+            int a = onlyLayers
+                ? Ask.Show(this, title, $"The layers of \"{d.Name}\" are not saved.", $"\"{d.Combined!.Value.Name}\" is saved, with everything combined into one picture. To change words or layers later, save the project too.", "Cancel", "Only the picture", "Save project")
+                : Ask.Show(this, title, $"\"{d.Name}\" has unsaved changes.", question, "Cancel", "Don't save", "Save");
+            if (a == 1) return true;
+            if (a != 2 || !await Save(askWhere: onlyLayers && !ProjectFile.Is(d.Path), asProject: onlyLayers)) return false;
+        }
+        return true;
     }
 
     void NewDialog()
@@ -288,7 +302,7 @@ public sealed partial class MainWindow
     };
 
     /// <summary>Saves the image. True when it is safely on disk.</summary>
-    async Task<bool> Save(bool askWhere = false)
+    async Task<bool> Save(bool askWhere = false, bool asProject = false)
     {
         FinishWork();
         if (!Ready()) return false;
@@ -297,11 +311,11 @@ public sealed partial class MainWindow
         if (askWhere || target is null)
         {
             // Layered work is suggested as a project file so nothing is lost.
-            bool layered = d.Layers.Count > 1 || d.Layers.Any(l => l.Text is not null);
+            bool layered = d.HasLayers || asProject;
             string kindNow = target is not null && !layered ? KindOf(target) ?? "png" : layered ? "mnem" : "png";
             var dialog = new SaveFileDialog
             {
-                Title = "Save As", FileName = Path.GetFileNameWithoutExtension(d.Name), AddExtension = true, OverwritePrompt = true,
+                Title = asProject ? "Save Project" : "Save As", FileName = Path.GetFileNameWithoutExtension(d.Name), AddExtension = true, OverwritePrompt = true,
                 Filter = "Mnemosyne project (keeps layers)|*.mnem|PNG image|*.png|JPEG image|*.jpg;*.jpeg|WebP image|*.webp",
                 FilterIndex = kindNow switch { "mnem" => 1, "png" => 2, "jpeg" => 3, _ => 4 }, DefaultExt = kindNow == "jpeg" ? "jpg" : kindNow,
             };
@@ -317,9 +331,9 @@ public sealed partial class MainWindow
         string kind = KindOf(target)!, name = Path.GetFileName(target);
         int changes = d.Changes;
         Status($"Saving {name}...");
+        var copy = Snapshot(d);
         try
         {
-            var copy = Snapshot(d);
             await WithNote($"Saving {name}...", () =>
             {
                 var bytes = Encode(copy, kind);
@@ -335,9 +349,11 @@ public sealed partial class MainWindow
             return false;
         }
         if (Editor.Doc != d) return true;
-        Editor.MarkSaved(target, name, changes);
+        bool combined = kind != "mnem" && copy.HasLayers;
+        if (combined) Editor.MarkCombined(target, name, changes);
+        else Editor.MarkSaved(target, name, changes);
         store.Remember(target);
-        Status($"Saved {name}" + (kind != "mnem" && d.Layers.Count > 1 ? " (layers combined into one picture; use Save As > Mnemosyne project to keep them)" : ""));
+        Status($"Saved {name}" + (combined ? " (layers combined into one picture; use Save As > Mnemosyne project to keep them)" : ""));
         return true;
     }
 
@@ -444,11 +460,10 @@ public sealed partial class MainWindow
                 return;
             }
             FinishWork();
-            if (Editor.Doc is { Dirty: true } d)
+            if (Editor.Doc is { Dirty: true })
             {
                 e.Cancel = true; // saving takes a moment, so the window closes afterwards
-                int a = Ask.Show(this, "Close Mnemosyne", $"\"{d.Name}\" has unsaved changes.", "If you don't save, your changes will be lost.", "Cancel", "Don't save", "Save");
-                if (a != 1 && !(a == 2 && await Save())) return;
+                if (!await MayLeave("Close Mnemosyne", "If you don't save, your changes will be lost.")) return;
                 closeNow = true;
                 _ = Dispatcher.BeginInvoke(Close);
                 return;

@@ -2,6 +2,10 @@
 
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+## 2.10.0 (2026-12-23)
+- Safer saving: a project stays a project when you save a PNG or JPEG copy of it. Before, the window silently went on in the copy, and the next Ctrl+S saved only the flat picture.
+- When only a flat picture was saved, closing asks about exactly that: keep only the picture, or save the project with its layers too.
+
 ## 2.9.0 (2026-12-23)
 - The font list shows every font in its own look.
 - Sliders that go both ways, such as Brightness, are filled from 0 in the middle, so you see at a glance what was changed and in which direction.

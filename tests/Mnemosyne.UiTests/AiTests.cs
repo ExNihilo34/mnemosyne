@@ -145,7 +145,7 @@ public sealed class AiTests : IDisposable
         bridge.StandardInput.Close();
         Assert.True(bridge.WaitForExit(5000));
         Assert.Equal("#00ff00", app.Export().At(10, 10));
-        app.Close();
+        app.Close("only-the-picture"); // the Claude app drew on a layer of its own
         Assert.False(File.Exists(Path.Combine(app.Folder, "connector.json")));
     }
 }

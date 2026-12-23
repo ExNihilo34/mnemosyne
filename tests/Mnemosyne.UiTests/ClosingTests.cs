@@ -123,7 +123,7 @@ public sealed class ClosingTests : IDisposable
         Assert.Equal((300, 200), (picture.Width, picture.Height));
         app.DropFiles(text);
         app.WaitStatus("Couldn't open notes.txt");
-        app.Close(); // the export saved it, so nothing is asked
+        app.Close("only-the-picture"); // the export has both layers in one picture, so it asks about the project
     }
 
     static byte[] Picture(int w, int h)

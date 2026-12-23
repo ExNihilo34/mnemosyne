@@ -101,6 +101,23 @@ public sealed partial class Editor
         Flush();
     }
 
+    /// <summary>
+    /// It was saved as a picture with all layers combined. The layers themselves are still only here, so it stays unsaved;
+    /// a project keeps its own file, anything else goes on in the new one.
+    /// </summary>
+    public void MarkCombined(string path, string name, int changesAtSave)
+    {
+        if (Doc is not { } d) return;
+        d.Combined = (name, changesAtSave);
+        if (!ProjectFile.Is(d.Path))
+        {
+            (d.Path, d.Name) = (path, name);
+            d.Dirty = true;
+        }
+        Notify(Change.Title);
+        Flush();
+    }
+
     public void MarkDirty()
     {
         if (Doc is not { } d) return;

@@ -108,6 +108,20 @@ public class EngineTests
     }
 
     [Fact]
+    public void A_picture_copy_does_not_count_as_saving_the_layers()
+    {
+        var ed = Support.NewPicture(50, 40);
+        ed.Run("add_layer");
+        ed.MarkCombined("C:/x/copy.png", "copy.png", ed.Doc!.Changes);
+        Assert.True(ed.Doc.Dirty);
+        Assert.Equal("copy.png", ed.Doc.Name);
+        ed.MarkSaved("C:/x/work.mnem", "work.mnem", ed.Doc.Changes);
+        ed.MarkCombined("C:/x/copy.png", "copy.png", ed.Doc.Changes);
+        Assert.False(ed.Doc.Dirty);
+        Assert.Equal(("C:/x/work.mnem", "work.mnem"), (ed.Doc.Path, ed.Doc.Name)); // still the project
+    }
+
+    [Fact]
     public void Every_command_that_changes_something_is_in_the_undo_test()
     {
         string[] others = ["get_document_info", "select_layer", "view_canvas", "sample_color", "generate_image", "new_document"];

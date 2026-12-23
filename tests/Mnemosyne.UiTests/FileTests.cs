@@ -9,6 +9,41 @@ public sealed class FileTests : IDisposable
 
     public void Dispose() => Directory.Delete(folder, true);
 
+    static int LayersIn(string project) => System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(project))!["layers"]!.AsArray().Count;
+
+    [UiFact]
+    public void Layers_are_not_lost_after_saving_a_picture()
+    {
+        using var app = new Driver();
+        string project = Path.Combine(app.Folder, "work.mnem"), copy = Path.Combine(app.Folder, "copy.png"), late = Path.Combine(app.Folder, "late.mnem");
+        app.NewImage(300, 200);
+        app.Press("Ctrl+Shift+N");
+        app.Press("Ctrl+S");
+        app.FileDialog(project);
+        app.WaitStatus("Saved work.mnem");
+        app.Press("Ctrl+Shift+S");
+        app.FileDialog(copy);
+        app.WaitStatus("layers combined");
+        app.Press("Ctrl+Shift+N"); // the window still works on the project, so Ctrl+S needs no question
+        app.Press("Ctrl+S");
+        app.WaitStatus("Saved work.mnem");
+        Assert.Equal(3, LayersIn(project));
+
+        app.NewImage(300, 200); // nothing to ask: all is saved
+        app.Press("Ctrl+Shift+N");
+        app.Press("Ctrl+S");
+        app.FileDialog(copy);
+        app.ReplaceFile();
+        app.WaitStatus("layers combined");
+        app.AskToClose();
+        app.Find("dialog-save-project");
+        app.Shot("only-the-picture-is-saved");
+        app.Click("dialog-save-project");
+        app.FileDialog(late);
+        Assert.True(app.Process.WaitForExit(8000), "Mnemosyne should have closed");
+        Assert.Equal(2, LayersIn(late));
+    }
+
     [UiFact]
     public void Photoshop_files()
     {

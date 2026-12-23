@@ -5,10 +5,10 @@ If you lose context or restart: read this file, check the clock, and continue fr
 ## Status
 
 - Started: Tuesday, December 22, 2026, 11:49 PM Pacific
-- Current version: 2.9.0 (native, C#)
-- Last stable version: 2.9.0
-- Counted runs so far: 10
-- Working on: Run 11 (saving a picture copy never loses the layers; random clicks and keys in the real window)
+- Current version: 2.10.0 (native, C#)
+- Last stable version: 2.10.0
+- Counted runs so far: 11
+- Working on: Run 12 (live outlines and shadows for text and layers)
 
 ## Backup of the old version (tested)
 
@@ -172,6 +172,7 @@ How to run them: `scripts\test.ps1 -Window`. The window tests run on a hidden de
 | 8 | 2.7.0 | 2:40 AM to 2:55 AM | Healing Brush (J): spots, wires and small objects disappear; works offline, about 1 to 2 seconds on a 9-megapixel photo | Stable: 306 unit tests and 40 window tests pass in one go, 1 skipped. Very large holes over curved shapes look smeary |
 | 9 | 2.8.0 | 2:48 AM to 3:11 AM | Opens Photoshop files with their layers (checked against files written by ImageMagick, 8 and 16 bits, RLE and ZIP, PSB, gray, CMYK; no file from Photoshop itself was at hand). File > Place as Layer | Stable: 322 unit tests; 40 of 41 window tests passed the first time. "Problems with files" failed because the test robot answered a Windows question before it was listening; robot fixed, that group passed 7 of 7 |
 | 10 | 2.9.0 | 3:03 AM to 3:18 AM | Hundreds of random commands on every test run. They found two real bugs: a stroke to a point extremely far away froze the program, and dragging a selected part out on the right could fail halfway. Two-way sliders fill from 0; the font list shows each font in its own look | Stable: 337 unit tests and 42 window tests pass in one go, 1 skipped |
+| 11 | 2.10.0 | 3:13 AM to 3:30 AM | A project stays a project when a PNG or JPEG copy of it is saved, and closing asks when only a flat picture was saved but not its layers. Before, the layers could be lost without a question | Stable: 338 unit tests. In the first full run 40 of 43 window tests passed, 1 skipped. Two of the others (dropped files, Claude app) expected no question for a picture with two layers; that question is what this version adds, so they now check for it. "Killed while saving" ran out of time on a very busy PC and passed twice alone. All passed when run again on the same build |
 
 ## The request, word for word
 
