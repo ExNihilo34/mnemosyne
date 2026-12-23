@@ -42,7 +42,7 @@ public sealed partial class Editor
     static readonly HashSet<string> slow =
     [
         .. PixelOp.Names, "select_color", "fill_area", "feather_selection", "select_subject", "remove_background", "crop_image", "crop_to_selection", "resize_image",
-        "resize_canvas", "rotate_image", "flip_image", "flatten_image", "merge_down", "layer_via_copy", "select_polygon", "select_ellipse", "move_layer", "draw_gradient",
+        "resize_canvas", "rotate_image", "flip_image", "flatten_image", "merge_down", "layer_via_copy", "select_polygon", "select_ellipse", "move_layer", "transform_layer", "draw_gradient",
     ];
 
     (CommandInfo, Args) Prepare(string name, JsonNode? args, CommandSource source)
@@ -398,6 +398,7 @@ public sealed partial class Editor
 
             // ---------- moving and the whole picture ----------
             ["move_layer"] = MoveLayer,
+            ["transform_layer"] = TransformLayer,
             ["crop_image"] = a => Crop(a.Int("x"), a.Int("y"), a.Int("width"), a.Int("height")),
             ["crop_to_selection"] = _ =>
             {
@@ -730,6 +731,54 @@ public sealed partial class Editor
             for (int y = r.Y; y < r.Bottom; y++)
                 Buffer.BlockCopy(sel.Mask.Data, (y - dy) * moved.Width + r.X - dx, moved.Data, y * moved.Width + r.X, r.W);
             SetSelection(Selection.From(moved), "Move");
+            return null;
+        });
+    }
+
+    /// <summary>
+    /// What Free Transform works on: the selected pixels of a layer, or everything on it, cut to size.
+    /// Null when there is nothing there.
+    /// </summary>
+    public (Raster Piece, IntRect Box)? PieceToTransform(Layer layer)
+    {
+        var from = D.Selection is { } sel ? Selection.Cut(layer.Pixels, sel) : layer.Pixels;
+        var box = from.Used();
+        return box.IsEmpty ? null : (from.Part(box), box);
+    }
+
+    JsonObject? TransformLayer(Args a)
+    {
+        var layer = Target(a);
+        var how = new Placement(a.Num("scale_x", 1), a.Num("scale_y", 1), a.Num("angle"), a.Num("dx"), a.Num("dy"));
+        if (Math.Abs(how.ScaleX) < 0.001 || Math.Abs(how.ScaleY) < 0.001) throw new CommandException("scale_x and scale_y can't be 0");
+        if (PieceToTransform(layer) is not var (piece, box)) throw new CommandException(D.Selection is null ? "there is nothing on this layer" : "nothing on this layer is selected");
+        if (how == Placement.None) return null;
+        if (D.Selection is null && layer.Text is { } t && how.ScaleX == how.ScaleY && how.Angle % 360 == 0 && t.Size * how.ScaleX is >= 1 and <= 2000)
+        {
+            // Words that only get bigger or smaller stay editable.
+            double s = how.ScaleX, cx = box.X + box.W / 2.0, cy = box.Y + box.H / 2.0;
+            SetText(layer, t with { X = cx + (t.X - cx) * s + how.Dx, Y = cy + (t.Y - cy) * s + how.Dy, Size = t.Size * s, OutlineWidth = t.OutlineWidth * s }, "Free Transform");
+            return null;
+        }
+        var place = how.Bounds(box);
+        if (D.Selection is not { } sel)
+        {
+            Paint(layer, "Free Transform", (px, area) =>
+            {
+                Clear(px, box);
+                how.Draw(piece, box, px, area);
+            }, clip: false, bounds: box.Union(place));
+            return null;
+        }
+        return History.Grouped<JsonObject?>("Free Transform", () =>
+        {
+            Paint(layer, "Free Transform", (px, area) =>
+            {
+                EraseThrough(px, sel.Bounds, sel.Mask);
+                how.Draw(piece, box, px, area);
+            }, clip: false, bounds: sel.Bounds.Union(place));
+            // The selection goes along. Its own middle can be elsewhere, so it is moved with the same matrix.
+            SetSelection(Selection.From(how.Apply(sel.Mask, box, sel.Bounds)), "Free Transform");
             return null;
         });
     }

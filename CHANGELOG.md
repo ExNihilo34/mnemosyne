@@ -2,6 +2,12 @@
 
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+## 2.3.0 (2026-12-23)
+- **Free Transform** (Ctrl+T, or the button of the Move tool): resize, turn, stretch, mirror and move what is on a layer, or only the selected part. Drag the corners and sides, the round handle to turn, or type exact numbers. You see the result while you drag, and it is one step in Undo. Before, there was no way to change the size of something you had pasted.
+- Words that only get bigger or smaller stay editable.
+- The AI Assistant and the Claude app can use it too ("make the logo half as big and turn it a little").
+- A pasted picture that is bigger than your image is made smaller to fit, instead of losing its edges.
+
 ## 2.2.0 (2026-12-23)
 - Drag a layer up or down in the Layers panel to change what is in front. A blue line shows where it will go, Esc gives up, and it is one step in Undo.
 - Right-click a layer, or the picture, for a menu with what you can do there.

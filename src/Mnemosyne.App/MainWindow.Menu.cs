@@ -77,7 +77,7 @@ public sealed partial class MainWindow
 
         bar.Items.Add(Top("_File", M("_New...", "file.new", "Ctrl+N"), M("_Open...", "file.open", "Ctrl+O"), recent, M("Restore _Unsaved Work...", "file.restore", "", Needs.KeptWork), Line(), M("_Save", "file.save", "Ctrl+S", img), M("Save _As...", "file.saveAs", "Ctrl+Shift+S", img), Line(), M("E_xit", "file.exit")));
         bar.Items.Add(Top("_Edit", M("_Undo", "edit.undo", "Ctrl+Z", Needs.Undo), M("_Redo", "edit.redo", "Ctrl+Shift+Z", Needs.Redo), M("Undo _History...", "edit.history", "Ctrl+Alt+Z", img), Line(),
-            M("Cu_t", "edit.cut", "Ctrl+X", img), M("_Copy", "edit.copy", "Ctrl+C", img), M("_Paste", "edit.paste", "Ctrl+V"), M("Cl_ear", "edit.clear", "Delete", sel), Line(),
+            M("Cu_t", "edit.cut", "Ctrl+X", img), M("_Copy", "edit.copy", "Ctrl+C", img), M("_Paste", "edit.paste", "Ctrl+V"), M("Cl_ear", "edit.clear", "Delete", sel), Line(), M("Free _Transform", "edit.transform", "Ctrl+T", img), Line(),
             M("Fill with _Foreground Color", "edit.fillFg", "Alt+Backspace", img), M("Fill with _Background Color", "edit.fillBg", "Ctrl+Backspace", img), Line(), M("Prefere_nces...", "edit.preferences", "Ctrl+,"), M("AI _Settings...", "ai.settings", "Ctrl+K")));
         bar.Items.Add(Top("_Image",
             Sub("_Adjustments", M("_Levels...", "adjust.levels", "Ctrl+L", img), M("Cur_ves...", "adjust.curves", "Ctrl+M", img), M("_Brightness/Contrast...", "adjust.brightnessContrast", "", img), M("_Hue/Saturation...", "adjust.hueSaturation", "Ctrl+U", img), Line(),
@@ -273,7 +273,12 @@ public sealed partial class MainWindow
         if (Dialog.OpenCount > 0 || !IsEnabled) return;
         if (View.Dragging) return;
         // Words being typed on the picture are finished first, so nothing gets lost.
-        if (typeTool.Editing && !id.StartsWith("view.", StringComparison.Ordinal) && !id.StartsWith("help.", StringComparison.Ordinal)) typeTool.Finish();
+        if (transform.Active && id is "edit.undo" or "edit.transform")
+        {
+            if (id == "edit.undo") transform.StepBack();
+            return;
+        }
+        if (!id.StartsWith("view.", StringComparison.Ordinal) && !id.StartsWith("help.", StringComparison.Ordinal)) FinishWork();
         actions[id]();
     }
 
@@ -297,6 +302,7 @@ public sealed partial class MainWindow
             ["file.restore"] = RestoreWork,
             ["file.exit"] = Close,
 
+            ["edit.transform"] = StartTransform,
             ["edit.undo"] = () => Step(back: true),
             ["edit.redo"] = () => Step(back: false),
             ["edit.history"] = () =>
@@ -471,9 +477,10 @@ public sealed partial class MainWindow
         }
         else
         {
-            Editor.PasteAsLayer(picture);
+            bool big = picture.Width > Editor.Doc.Width || picture.Height > Editor.Doc.Height;
+            Editor.PasteAsLayer(picture, shrinkToFit: true);
             SelectTool("move"); // the next thing is nearly always to put it in place
-            Status("Pasted as a new layer. Drag it where you want it.");
+            Status($"Pasted as a new layer{(big ? ", made smaller to fit" : "")}. Drag it where you want it. Ctrl+T resizes or turns it.");
         }
     }
 

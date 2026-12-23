@@ -5,10 +5,10 @@ If you lose context or restart: read this file, check the clock, and continue fr
 ## Status
 
 - Started: Tuesday, December 22, 2026, 11:49 PM Pacific
-- Current version: 2.2.0 (native, C#)
-- Last stable version: 2.2.0
-- Counted runs so far: 3
-- Working on: Run 4 (Free Transform)
+- Current version: 2.3.0 (native, C#)
+- Last stable version: 2.3.0
+- Counted runs so far: 4
+- Working on: Run 5 (crop frame you can adjust, fixed shapes, straighten)
 
 ## Backup of the old version (tested)
 
@@ -72,6 +72,8 @@ Status: ☐ not rebuilt yet, ☑ rebuilt and tested, ◐ rebuilt, partly tested.
 - ☑ Cut, Copy, Paste with the Windows clipboard, Clear
 - ☑ Fill with foreground or background color
 - ☑ Preferences (undo steps, undo memory, autosave minutes)
+
+- ☑ Free Transform: resize, turn, stretch, mirror, move (new in 2.3.0)
 
 ### Image
 - ☑ Levels, Curves, Brightness/Contrast, Hue/Saturation, Invert, Desaturate, Posterize, Threshold, Auto Tone
@@ -147,7 +149,7 @@ How to run them: `scripts\test.ps1 -Window`. The window tests run on a hidden de
 ## Next ideas
 
 - Dropping files, closing mid-task (tests), a message when painting on a text layer turns it into pixels
-- Free Transform, crop handles and fixed shapes, straighten, fonts shown in their own face
+- Fonts shown in their own face
 - Layer masks, healing brush, reading Photoshop PSD files
 
 ## Run log
@@ -157,6 +159,7 @@ How to run them: `scripts\test.ps1 -Window`. The window tests run on a hidden de
 | 1 | 2.0.0 | 11:49 PM to 1:37 AM | Native rebuild of everything in 1.1.0, plus Clone Stamp, live previews, safer recovery, single-file setup | Stable |
 | 2 | 2.1.0 | 1:37 AM to 1:56 AM | Painting over text keeps the words editable. Closing or shutting down in the middle of a task loses nothing. Tests moved to a hidden desktop | Stable: 231 unit tests and 25 window tests pass (2 of them only when run again with less going on), 1 skipped |
 | 3 | 2.2.0 | 1:56 AM to 2:03 AM | Drag layers to reorder them, right-click menus, zoom buttons, movable divider between Layers and AI Assistant, checkerboard in layer pictures | Stable: 231 unit tests and 29 window tests pass in one go, 1 skipped. Main screens also checked at 3440 x 1400 |
+| 4 | 2.3.0 | 2:03 AM to 2:14 AM | Free Transform for layers and selected parts, with the mouse, the keyboard or typed numbers. Big pasted pictures fit | Stable: 251 unit tests and 33 window tests pass in one go, 1 skipped |
 
 ## The request, word for word
 

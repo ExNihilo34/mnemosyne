@@ -57,6 +57,15 @@ public class BigPictureTests
         Dialog("Levels", "image", "adjust.levels", "black", "30");
         Time("Find Edges", () => app.Menu("filter", "filter.edges"), "Find Edges", 12);
         Time("Rotate", () => app.Menu("image", "image.rotate90"), "Rotate", 12);
+        Time("Free Transform", () =>
+        {
+            app.Press("Ctrl+T");
+            app.Set("option-turn", "10");
+            app.Press("Enter");
+            app.Press("Ctrl+0");
+            app.Drag([(2000, 3000), (1900, 2800), (2300, 3100)]);
+            app.Press("Enter");
+        }, "Free Transform", 15);
         // Painting must follow the mouse.
         app.Press("B");
         app.Press("Ctrl+0");

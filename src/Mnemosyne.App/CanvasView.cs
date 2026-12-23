@@ -13,7 +13,8 @@ public readonly record struct Pointer(double X, double Y, bool Shift, bool Alt, 
 
 /// <summary>A picture shown in place of a layer for a moment: a filter preview, or a layer being dragged.</summary>
 /// <param name="Step">How many image pixels one pixel of it covers.</param>
-public sealed record PreviewPart(Raster Pixels, double X, double Y, double Step);
+/// <param name="Place">For Free Transform: where every one of its pixels goes. X, Y and Step don't count then.</param>
+public sealed record PreviewPart(Raster Pixels, double X, double Y, double Step, SKMatrix? Place = null);
 
 public sealed record LayerPreview(string LayerId, IReadOnlyList<PreviewPart> Parts);
 
@@ -124,7 +125,7 @@ public sealed class CanvasView : FrameworkElement
         }
     }
 
-    sealed record Part(SKImage Image, double X, double Y, double Step);
+    sealed record Part(SKImage Image, double X, double Y, double Step, SKMatrix? Place = null);
     sealed record Item(SKBlendMode Blend, byte Alpha, List<Part> Parts);
 
     /// <summary>The half-size copy (0 = full size) that fits the current zoom best.</summary>
@@ -159,7 +160,7 @@ public sealed class CanvasView : FrameworkElement
             if (preview?.LayerId == l.Id)
                 foreach (var p in preview.Parts)
                 {
-                    parts.Add(new Part(p.Pixels.AsImage(), p.X, p.Y, p.Step));
+                    parts.Add(new Part(p.Pixels.AsImage(), p.X, p.Y, p.Step, p.Place));
                     keep.Add(p.Pixels);
                 }
             else
@@ -210,6 +211,17 @@ public sealed class CanvasView : FrameworkElement
                 {
                     double scale = zoom * p.Step;
                     c.Save();
+                    if (p.Place is { } place)
+                    {
+                        c.Translate((float)panX, (float)panY);
+                        c.Scale((float)zoom);
+                        c.Concat(place);
+                        using var smooth = with?.Clone() ?? new SKPaint();
+                        smooth.IsAntialias = true;
+                        c.DrawImage(p.Image, 0, 0, new SKSamplingOptions(SKFilterMode.Linear), smooth);
+                        c.Restore();
+                        return;
+                    }
                     c.Translate((float)(panX + p.X * zoom), (float)(panY + p.Y * zoom));
                     c.Scale((float)scale);
                     var how = scale >= 2 || Math.Abs(scale - 1) < 1e-6 ? new SKSamplingOptions(SKFilterMode.Nearest) : new SKSamplingOptions(SKFilterMode.Linear);
@@ -383,7 +395,7 @@ public sealed class CanvasView : FrameworkElement
         }
     }
 
-    void UpdateCursor() =>
+    public void UpdateCursor() =>
         Cursor = panning is not null ? Cursors.ScrollAll : space ? Cursors.Hand : Tool?.Cursor ?? Cursors.Arrow;
 
     Point Local(MouseEventArgs e)
@@ -623,7 +635,7 @@ public sealed class OverlayView : FrameworkElement
     {
         if (stale) FindEdge();
         if (editor.Doc is null) return;
-        if (ants is not null) dc.DrawImage(ants, new Rect(box.X / view.Dpi, box.Y / view.Dpi, box.W / view.Dpi, box.H / view.Dpi));
+        if (ants is not null && view.Tool?.HidesSelection != true) dc.DrawImage(ants, new Rect(box.X / view.Dpi, box.Y / view.Dpi, box.W / view.Dpi, box.H / view.Dpi));
         dc.PushTransform(new ScaleTransform(1 / view.Dpi, 1 / view.Dpi));
         view.Tool?.DrawOverlay(dc);
         dc.Pop();

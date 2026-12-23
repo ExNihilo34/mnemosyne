@@ -1295,6 +1295,48 @@
   }
  },
  {
+  "name": "transform_layer",
+  "label": "Free Transform",
+  "ai": true,
+  "description": "Makes everything on a layer bigger or smaller, turns it by any angle, mirrors it and moves it, all around the middle of what is on the layer. If part of the image is selected, only the selected pixels change (and the selection goes along). Text layers that are only scaled evenly or moved stay editable. Use this to resize or straighten one layer; resize_image changes the whole picture.",
+  "params": {
+   "type": "object",
+   "properties": {
+    "scale_x": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "New width as a multiple of the old one: 0.5 = half as wide, 2 = twice as wide, -1 = mirrored left to right. Default 1."
+    },
+    "scale_y": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "New height as a multiple of the old one. Default 1. Use the same number as scale_x to keep the shape."
+    },
+    "angle": {
+     "type": "number",
+     "minimum": -360,
+     "maximum": 360,
+     "description": "Degrees to turn clockwise (negative = counterclockwise). Default 0."
+    },
+    "dx": {
+     "type": "number",
+     "description": "Pixels to move right (negative = left). Default 0."
+    },
+    "dy": {
+     "type": "number",
+     "description": "Pixels to move down (negative = up). Default 0."
+    },
+    "layer_id": {
+     "type": "string",
+     "description": "Layer to change. Leave out to use the active layer."
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
   "name": "crop_image",
   "label": "Crop",
   "ai": true,

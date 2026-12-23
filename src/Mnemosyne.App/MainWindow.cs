@@ -31,6 +31,8 @@ public sealed partial class MainWindow : Window, IShell
     readonly ConnectorServer connector;
     readonly Tool[] tools;
     readonly TypeTool typeTool;
+    readonly TransformTool transform;
+    string beforeTransform = "move"; // the tool to go back to
     readonly Dictionary<string, RadioButton> toolButtons = [];
 
     readonly Grid workspace = new() { ClipToBounds = true, AllowDrop = true, Background = Brushes.Transparent };
@@ -81,17 +83,21 @@ public sealed partial class MainWindow : Window, IShell
         pictures = new StableDiffusion(http, () => store.Current.ImageGenUrl);
         Editor.PictureMaker = pictures;
         assistant = new Assistant(Editor, new ClaudeClient(http, store.GetApiKey), local);
-        var calls = new ConnectorCalls(Editor, assistant) { DialogOpen = () => Dialog.OpenCount > 0 || typeTool!.Editing, Status = t => Status(t) };
+        var calls = new ConnectorCalls(Editor, assistant) { DialogOpen = () => Dialog.OpenCount > 0 || typeTool!.Editing || transform!.Active, Status = t => Status(t) };
         connector = new ConnectorServer(store.Folder, (tool, args) => Dispatcher.InvokeAsync(() => calls.Call(tool, args)).Task.Unwrap());
 
         var typing = new Canvas { ClipToBounds = true };
         typeTool = new TypeTool(this, typing);
         tools =
         [
-            new MoveTool(this), new MarqueeTool(this), new LassoTool(this), new WandTool(this), new CropTool(this), new EyedropperTool(this),
+            new MoveTool(this, () => Do("edit.transform")), new MarqueeTool(this), new LassoTool(this), new WandTool(this), new CropTool(this), new EyedropperTool(this),
             new BrushTool(this, StrokeKind.Paint), new BrushTool(this, StrokeKind.Clone), new BrushTool(this, StrokeKind.Erase), new GradientTool(this), new BucketTool(this),
             typeTool, new ShapeTool(this), new HandTool(this), new ZoomTool(this),
         ];
+        transform = new TransformTool(this, () =>
+        {
+            if (View.Tool == transform) SelectTool(beforeTransform);
+        });
         actions = MakeActions();
 
         // ---------- layout ----------
@@ -126,8 +132,8 @@ public sealed partial class MainWindow : Window, IShell
         colorPanel = new ColorPanel(this, Palette);
         layersPanel = new LayersPanel(this, Do);
         aiPanel = new AiPanel(this, store, assistant, () => Do("ai.settings"));
-        RightClick(layersPanel.Rows, "layer.rename", "layer.duplicate", "layer.delete", "-", "layer.top", "layer.up", "layer.down", "layer.bottom", "-", "layer.mergeDown", "layer.flatten");
-        RightClick(View, "edit.undo", "-", "edit.cut", "edit.copy", "edit.paste", "-", "select.all=Select _All", "select.none", "select.inverse=_Invert Selection", "select.crop", "layer.viaCopy", "-", "view.fit", "view.actual");
+        RightClick(layersPanel.Rows, "edit.transform", "layer.rename", "layer.duplicate", "layer.delete", "-", "layer.top", "layer.up", "layer.down", "layer.bottom", "-", "layer.mergeDown", "layer.flatten");
+        RightClick(View, "edit.undo", "-", "edit.cut", "edit.copy", "edit.paste", "edit.transform", "-", "select.all=Select _All", "select.none", "select.inverse=_Invert Selection", "select.crop", "layer.viaCopy", "-", "view.fit", "view.actual");
         (colorBox, layersBox, aiBox) = (Box(colorPanel), Box(layersPanel), Box(aiPanel));
 
         sideColumn = new ColumnDefinition { Width = new GridLength(store.Current.PanelWidth), MinWidth = 260 };
@@ -293,6 +299,31 @@ public sealed partial class MainWindow : Window, IShell
 
     readonly List<Action> optionUpdates = [];
 
+    public void UpdateOptions()
+    {
+        foreach (var show in optionUpdates) show();
+    }
+
+    /// <summary>Free Transform (Ctrl+T).</summary>
+    void StartTransform()
+    {
+        if (transform.Active || !transform.Begin()) return;
+        beforeTransform = ActiveTool.Id;
+        toolButtons[beforeTransform].IsChecked = false; // so that a click on the same tool counts
+        View.SetTool(transform);
+        RefreshOptions();
+        View.Focus();
+    }
+
+    /// <summary>Finishes words being typed and Free Transform, because something else is about to happen.</summary>
+    void FinishWork()
+    {
+        typeTool.Finish();
+        if (!transform.Active) return;
+        transform.Finish();
+        if (View.Tool == transform) SelectTool(beforeTransform);
+    }
+
     FrameworkElement MakeOption(Option option)
     {
         string id = "option-" + option.Label.ToLowerInvariant().Replace(' ', '-').Replace("(", "").Replace(")", "");
@@ -323,7 +354,7 @@ public sealed partial class MainWindow : Window, IShell
                 };
                 void Typed()
                 {
-                    string t = new([.. box.Text.Where(c => char.IsAsciiDigit(c) || c is '.' or ',')]);
+                    string t = new([.. box.Text.Where(c => char.IsAsciiDigit(c) || c is '.' or ',' || (c == '-' && o.Min < 0))]);
                     if (double.TryParse(t.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture, out double v))
                         o.Set(Math.Clamp(o.Format(1).EndsWith('%') ? v / 100 : v, o.Min, o.Max));
                     Show();
@@ -359,7 +390,7 @@ public sealed partial class MainWindow : Window, IShell
             }
             case ButtonOption o:
             {
-                var b = new Button { Content = o.Label, Padding = new Thickness(12, 2, 12, 3), MinHeight = 24, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center }.Named(id).On(o.Click);
+                var b = new Button { Content = o.Label, ToolTip = o.Tip, Padding = new Thickness(12, 2, 12, 3), MinHeight = 24, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center }.Named(id).On(o.Click);
                 if (o.Primary) b.Style = Ui.Style("Primary");
                 return b;
             }
@@ -413,6 +444,7 @@ public sealed partial class MainWindow : Window, IShell
 
     public bool Ready()
     {
+        if (transform.Active && !Editor.Busy && fileWork is null) FinishWork();
         if (Editor.Doc is null) Status("Open or create an image first.");
         else if (Editor.Busy) Status($"Still working on {Editor.BusyLabel}. One moment.");
         else if (fileWork is not null) Status("One moment, still working on the file.");

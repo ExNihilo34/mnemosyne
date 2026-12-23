@@ -20,6 +20,8 @@ public interface IShell
     /// <summary>The picture is open and not being worked on; otherwise says why not.</summary>
     bool Ready();
     void RefreshOptions();
+    /// <summary>Shows the current values in the bar above the picture again.</summary>
+    void UpdateOptions();
 }
 
 /// <summary>One of the tools in the bar on the left.</summary>
@@ -38,6 +40,8 @@ public abstract class Tool(IShell shell, string id, string name, Key key, string
     public virtual IReadOnlyList<Option> Options => [];
     /// <summary>The brush whose size the [ and ] keys change.</summary>
     public virtual BrushOptions? Brush => null;
+    /// <summary>The dashed line around the selection would be in the way.</summary>
+    public virtual bool HidesSelection => false;
 
     public virtual void Down(Pointer p) { }
     public virtual void Move(Pointer p) { }
@@ -348,8 +352,10 @@ public sealed class GradientTool(IShell s) : Tool(s, "gradient", "Gradient Tool"
 
 // ---------- moving and cropping ----------
 
-public sealed class MoveTool(IShell s) : Tool(s, "move", "Move Tool", Key.V, "Drag to move the active layer. Arrow keys nudge by 1 pixel (Shift: 10).")
+public sealed class MoveTool(IShell s, Action transform) : Tool(s, "move", "Move Tool", Key.V, "Drag to move the active layer. Arrow keys nudge by 1 pixel (Shift: 10).")
 {
+    public override IReadOnlyList<Option> Options => [new ButtonOption("Resize or turn...", transform, Tip: "Free Transform: resize, turn or mirror the active layer (Ctrl+T)")];
+
     sealed record Drag(Layer Layer, Pointer Start, Raster? Rest, Raster? Piece)
     {
         public int Dx, Dy;

@@ -205,7 +205,7 @@ public sealed partial class MainWindow
     /// <summary>Asks before replacing an image that has unsaved changes.</summary>
     async Task<bool> MayReplace()
     {
-        typeTool.Finish();
+        FinishWork();
         if (Editor.Doc is not { Dirty: true } d) return true;
         int a = Ask.Show(this, "Unsaved changes", $"\"{d.Name}\" has unsaved changes.", "Do you want to save them first?", "Cancel", "Don't save", "Save");
         return a == 1 || (a == 2 && await Save());
@@ -272,7 +272,7 @@ public sealed partial class MainWindow
     /// <summary>Saves the image. True when it is safely on disk.</summary>
     async Task<bool> Save(bool askWhere = false)
     {
-        typeTool.Finish();
+        FinishWork();
         if (!Ready()) return false;
         var d = Editor.Doc!;
         string? target = d.Path;
@@ -425,7 +425,7 @@ public sealed partial class MainWindow
                 Status($"Mnemosyne closes as soon as this is done: {(Editor.BusyLabel ?? fileWork)!.TrimEnd('.')}.");
                 return;
             }
-            typeTool.Finish();
+            FinishWork();
             if (Editor.Doc is { Dirty: true } d)
             {
                 e.Cancel = true; // saving takes a moment, so the window closes afterwards
@@ -449,7 +449,7 @@ public sealed partial class MainWindow
         ending = closeNow = true;
         // Windows gives a program about five seconds. If a slow task needs longer, the last automatic copy has to do.
         if (!Editor.WaitForWork(TimeSpan.FromSeconds(3))) return;
-        typeTool.Finish();
+        FinishWork();
         View.CancelDrag();
         if (Editor.Doc is not { Dirty: true } d) return;
         try

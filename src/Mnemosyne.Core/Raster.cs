@@ -55,6 +55,34 @@ public sealed class Raster
 
     public bool IsEmpty() => Data.AsSpan().IndexOfAnyExcept((byte)0) < 0;
 
+    /// <summary>The smallest box around everything that is not see-through.</summary>
+    public IntRect Used()
+    {
+        var gate = new Lock();
+        int minX = Width, minY = Height, maxX = -1, maxY = -1;
+        Par.Rows(Height, (y0, y1) =>
+        {
+            int x1 = Width, y1st = Height, x2 = -1, y2 = -1;
+            for (int y = y0; y < y1; y++)
+            {
+                var row = Row(y);
+                int first = row.IndexOfAnyExcept(0u);
+                if (first < 0) continue;
+                (x1, x2, y1st, y2) = (Math.Min(x1, first), Math.Max(x2, row.LastIndexOfAnyExcept(0u)), Math.Min(y1st, y), y);
+            }
+            lock (gate) (minX, minY, maxX, maxY) = (Math.Min(minX, x1), Math.Min(minY, y1st), Math.Max(maxX, x2), Math.Max(maxY, y2));
+        }, minPerPart: 128);
+        return maxX < 0 ? default : IntRect.FromEdges(minX, minY, maxX + 1, maxY + 1);
+    }
+
+    /// <summary>A copy of one part.</summary>
+    public Raster Part(IntRect r)
+    {
+        var part = new Raster(r.W, r.H, clear: false);
+        for (int y = 0; y < r.H; y++) Buffer.BlockCopy(Data, (r.Y + y) * Stride + r.X * 4, part.Data, y * part.Stride, part.Stride);
+        return part;
+    }
+
     public byte[] CopyRegion(IntRect r)
     {
         var bytes = GC.AllocateUninitializedArray<byte>(checked(r.W * r.H * 4));
