@@ -31,6 +31,8 @@ public sealed class Layer
     public double Opacity { get; set; } = 1;
     public string BlendMode { get; set; } = "normal";
     public TextSettings? Text { get; set; }
+    /// <summary>Shows only where the layer below it is. Several clipped layers in a row all belong to the first layer under them that is not clipped.</summary>
+    public bool Clipped { get; set; }
     public Raster Pixels { get; private set; }
 
     /// <summary>
@@ -51,6 +53,9 @@ public sealed class Layer
     public LayerEffects? Effects { get; private set; }
     Raster? dressed; // what is shown, with its outline and shadow
     IntRect dressedDirty;
+
+    /// <summary>Not null = an adjustment layer: it changes the colors of everything below it, and its own pixels stay empty.</summary>
+    public Adjustment? Adjustment { get; private set; }
 
     readonly object mipLock = new();
     readonly List<Raster> mips = []; // half size, quarter size, ... for smooth and quick zoomed-out views
@@ -75,6 +80,7 @@ public sealed class Layer
             mips.Clear();
             mipDirty = default;
             shown = dressed = null;
+            bare = null;
             Version++;
         }
         owner?.MarkDirty(owner.Pixels.Bounds());
@@ -89,6 +95,7 @@ public sealed class Layer
             mips.Clear();
             mipDirty = default;
             shown = dressed = null;
+            bare = null;
             Version++;
         }
     }
@@ -101,6 +108,16 @@ public sealed class Layer
             mips.Clear();
             mipDirty = default;
             dressed = null;
+            bare = null;
+            Version++;
+        }
+    }
+
+    public void SetAdjustment(Adjustment? adjustment)
+    {
+        lock (mipLock)
+        {
+            Adjustment = adjustment;
             Version++;
         }
     }
@@ -123,16 +140,32 @@ public sealed class Layer
         }
     }
 
+    Layer? bare;
+
+    /// <summary>This layer without its outline and shadow. Layers clipped to it show on the layer itself, not on its shadow.</summary>
+    public Layer Bare
+    {
+        get
+        {
+            lock (mipLock)
+            {
+                if (Effects is null) return this;
+                var pixels = UnhiddenNow(); // also brings it up to date
+                return bare ??= new Layer(Name, pixels);
+            }
+        }
+    }
+
     Raster ShownNow()
     {
-        var bare = UnhiddenNow();
-        if (Effects is not { } effects) return bare;
+        var plain = UnhiddenNow();
+        if (Effects is not { } effects) return plain;
         if (dressed is null)
         {
-            dressed = new Raster(bare.Width, bare.Height);
+            dressed = new Raster(plain.Width, plain.Height);
             dressedDirty = dressed.Bounds();
         }
-        if (!dressedDirty.IsEmpty) effects.Draw(bare, dressed, dressedDirty);
+        if (!dressedDirty.IsEmpty) effects.Draw(plain, dressed, dressedDirty);
         dressedDirty = default;
         return dressed;
     }
@@ -171,9 +204,10 @@ public sealed class Layer
     /// <summary>A layer with the same content, sharing nothing with this one.</summary>
     public Layer Copy(string? name = null)
     {
-        var copy = new Layer(name ?? Name, Pixels.Clone()) { Visible = Visible, Opacity = Opacity, BlendMode = BlendMode, Text = Text };
+        var copy = new Layer(name ?? Name, Adjustment is null ? Pixels.Clone() : new Raster(Pixels.Width, Pixels.Height)) { Visible = Visible, Opacity = Opacity, BlendMode = BlendMode, Text = Text, Clipped = Clipped };
         if (Mask is { } m) copy.SetMask(new Layer(m.Name, m.Pixels.Clone()), MaskOn);
         copy.SetEffects(Effects);
+        copy.SetAdjustment(Adjustment);
         return copy;
     }
 
@@ -187,6 +221,7 @@ public sealed class Layer
             dressedDirty = dressedDirty.Union(seen);
             mipDirty = mipDirty.Union(seen);
             Version++;
+            bare?.MarkDirty(r);
         }
         owner?.MarkDirty(r);
     }

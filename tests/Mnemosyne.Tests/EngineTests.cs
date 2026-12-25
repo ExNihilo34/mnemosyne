@@ -28,20 +28,20 @@ public class EngineTests
         foreach (var l in d.Layers) hash.AddBytes(l.Pixels.Data);
         foreach (var l in d.Layers) hash.AddBytes(l.Mask?.Pixels.Data ?? []);
         if (d.Selection is { } s) hash.AddBytes(s.Mask.Data);
-        return $"{d.Width}x{d.Height} active {d.IndexOf(d.ActiveLayerId)} " + string.Join(";", d.Layers.Select(l => $"{l.Id},{l.Name},{l.Visible},{l.Opacity},{l.BlendMode},{l.Text},{l.Mask is not null},{l.MaskOn},{l.Effects}")) + $" sel {d.Selection?.Bounds} {hash.ToHashCode()}";
+        return $"{d.Width}x{d.Height} active {d.IndexOf(d.ActiveLayerId)} " + string.Join(";", d.Layers.Select(l => $"{l.Id},{l.Name},{l.Visible},{l.Opacity},{l.BlendMode},{l.Clipped},{l.Text},{l.Mask is not null},{l.MaskOn},{l.Effects},{l.Adjustment?.Key}")) + $" lines {string.Join(",", d.Lines)} sel {d.Selection?.Bounds} {hash.ToHashCode()}";
     }
 
     public static TheoryData<string, string> EveryChange => new()
     {
-        { "add_layer", "{}" }, { "delete_layer", "{}" }, { "duplicate_layer", "{}" }, { "layer_via_copy", "{}" }, { "layer_via_copy", """{"cut":true}""" }, { "merge_down", "{}" }, { "flatten_image", "{}" },
+        { "add_layer", "{}" }, { "add_adjustment_layer", """{"adjustment":"adjust_light_color","settings":{"exposure":30}}""" }, { "edit_adjustment_layer", """{"layer_id":"@adjust","settings":{"warmth":30}}""" }, { "delete_layer", "{}" }, { "duplicate_layer", "{}" }, { "layer_via_copy", "{}" }, { "layer_via_copy", """{"cut":true}""" }, { "merge_down", "{}" }, { "flatten_image", "{}" },
         { "set_layer_effects", """{"outline_width":4,"outline_color":"red","shadow_strength":0.5}""" }, { "add_layer_mask", "{}" }, { "add_layer_mask", """{"show":"outside_selection"}""" }, { "remove_layer_mask", """{"layer_id":"@text"}""" }, { "remove_layer_mask", """{"layer_id":"@text","apply":true}""" }, { "set_layer_mask", """{"layer_id":"@text","on":false}""" }, { "invert_layer_mask", """{"layer_id":"@text"}""" }, { "remove_background", """{"as_mask":true}""" },
         { "rename_layer", """{"layer_id":"@","name":"New name"}""" }, { "set_layer_visibility", """{"layer_id":"@","visible":false}""" }, { "set_layer_blend_mode", """{"layer_id":"@","blend_mode":"multiply"}""" }, { "set_layer_opacity", """{"layer_id":"@","opacity":0.4}""" },
-        { "move_layer_in_stack", """{"direction":"top"}""" }, { "move_layer_in_stack", """{"direction":"bottom"}""" }, { "fill_layer", """{"color":"red"}""" }, { "clear_layer", "{}" },
+        { "align_layer", """{"horizontal":"right","vertical":"bottom"}""" }, { "move_layer_in_stack", """{"direction":"top"}""" }, { "move_layer_in_stack", """{"direction":"bottom"}""" }, { "fill_layer", """{"color":"red"}""" }, { "clear_layer", "{}" },
         { "draw_rectangle", """{"x":5,"y":5,"width":70,"height":50,"fill":"blue","stroke":"white","corner_radius":6}""" }, { "draw_ellipse", """{"center_x":60,"center_y":45,"radius_x":20,"radius_y":25,"fill":"green"}""" },
         { "draw_line", """{"points":[[0,0],[100,80]],"width":7}""" }, { "draw_path", """{"d":"M10 10 C 40 80 80 80 110 10 Z","fill":"purple"}""" }, { "draw_gradient", """{"type":"radial","start":[60,45],"end":[110,45],"stops":[{"offset":0,"color":"white"},{"offset":1,"color":"black"}]}""" }, { "draw_text", """{"text":"Words","x":30,"y":30}""" },
         { "select_all", "{}" }, { "deselect", "{}" }, { "invert_selection", "{}" }, { "select_rectangle", """{"x":0,"y":0,"width":50,"height":50,"mode":"add"}""" }, { "select_ellipse", """{"x":0,"y":0,"width":50,"height":50}""" }, { "select_polygon", """{"points":[[0,0],[80,10],[40,80]],"mode":"subtract"}""" }, { "select_color", """{"x":60,"y":45}""" },
         { "feather_selection", """{"radius":5}""" }, { "crop_to_selection", "{}" }, { "select_subject", "{}" }, { "brush_stroke", """{"points":[[10,10],[100,80]],"size":12}""" }, { "erase_stroke", """{"points":[[50,45],[70,45]],"size":12}""" },
-        { "heal_area", """{"points":[[60,27]],"size":20}""" }, { "clone_stroke", """{"points":[[40,40]],"source_x":60,"source_y":45,"size":20}""" }, { "move_layer", """{"dx":7,"dy":-3}""" }, { "transform_layer", """{"scale_x":0.5,"scale_y":1.5,"angle":30,"dx":4}""" }, { "crop_image", """{"x":10,"y":10,"width":80,"height":60}""" }, { "resize_image", """{"width":60,"height":45}""" }, { "resize_canvas", """{"width":200,"height":100,"anchor":"top"}""" },
+        { "set_layer_clipping", """{"layer_id":"@","clipped":true}""" }, { "remove_selected", "{}" }, { "change_selection", """{"grow":6,"smooth":3,"soften":2}""" }, { "select_layer_pixels", "{}" }, { "set_guides", """{"vertical":[30,60],"horizontal":[10]}""" }, { "retouch_stroke", """{"points":[[20,20],[90,60]],"effect":"darken","size":30}""" }, { "heal_area", """{"points":[[60,27]],"size":20}""" }, { "clone_stroke", """{"points":[[40,40]],"source_x":60,"source_y":45,"size":20}""" }, { "move_layer", """{"dx":7,"dy":-3}""" }, { "transform_layer", """{"scale_x":0.5,"scale_y":1.5,"angle":30,"dx":4}""" }, { "crop_image", """{"x":10,"y":10,"width":80,"height":60}""" }, { "resize_image", """{"width":60,"height":45}""" }, { "resize_canvas", """{"width":200,"height":100,"anchor":"top"}""" },
         { "rotate_image", """{"degrees":90}""" }, { "flip_image", """{"direction":"horizontal"}""" }, { "adjust_brightness_contrast", """{"brightness":30,"contrast":10}""" }, { "adjust_light_color", """{"exposure":20,"warmth":30,"vibrance":40}""" }, { "adjust_hue_saturation", """{"hue":80}""" }, { "invert_colors", "{}" }, { "desaturate", "{}" },
         { "add_text_layer", """{"text":"More","x":5,"y":5}""" }, { "edit_text_layer", """{"layer_id":"@text","text":"Changed","size":20}""" }, { "fill_area", """{"x":60,"y":45,"color":"yellow"}""" }, { "remove_background", "{}" }, { "auto_tone", "{}" },
         { "filter_gaussian_blur", """{"radius":4}""" }, { "filter_motion_blur", """{"distance":12}""" }, { "filter_sharpen", """{"amount":200}""" }, { "filter_add_noise", "{}" }, { "filter_pixelate", "{}" }, { "filter_find_edges", "{}" }, { "filter_emboss", "{}" },
@@ -52,6 +52,11 @@ public class EngineTests
     public void Every_change_can_be_undone_and_redone_exactly(string name, string json)
     {
         var ed = Busy();
+        if (json.Contains("@adjust"))
+        {
+            ed.Run("add_adjustment_layer", """{"adjustment":"adjust_light_color"}""");
+            json = json.Replace("@adjust", ed.Doc!.ActiveLayerId);
+        }
         json = json.Replace("@text", ed.Doc!.Layers[2].Id).Replace("\"@\"", $"\"{ed.Doc.ActiveLayerId}\"");
         string before = State(ed);
         int steps = ed.History.Done.Count;

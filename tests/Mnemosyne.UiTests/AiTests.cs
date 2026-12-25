@@ -61,10 +61,21 @@ public sealed class AiTests : IDisposable
     public void Ask_Claude_to_draw_and_stop_it()
     {
         using var app = new Driver(size: (1366, 768), env: new() { ["ANTHROPIC_BASE_URL"] = address });
+        if (app.Has("tab-ai")) // in a very wide window both panels are always there
+        {
+            Assert.False(app.Has("ai-input"), "without an AI the adjustments come first");
+            app.Click("tab-ai");
+        }
         app.Shot("ai-no-key");
         AddKey(app);
         Assert.DoesNotContain("made-up", File.ReadAllText(Path.Combine(app.Folder, "settings-v2.json")));
         app.NewImage(400, 300);
+        // The ideas only fill in the box; nothing is sent until the person says so.
+        app.Shot("ai-ideas");
+        app.Click("idea-1");
+        Driver.Wait(() => app.Text("ai-input") == "Make it warmer", "the idea in the box");
+        app.Press("Ctrl+A");
+        app.Press("Delete");
         replies.Enqueue(("""{"content":[{"type":"text","text":"I'll paint a sun."},{"type":"tool_use","id":"a","name":"draw_ellipse","input":{"center_x":200,"center_y":150,"radius_x":80,"radius_y":80,"fill":"#ffcc00"}},{"type":"tool_use","id":"b","name":"draw_ellipse","input":{"center_x":"far"}}],"stop_reason":"tool_use"}""", 0));
         replies.Enqueue((Says("There is your sun. One more idea: add some clouds."), 0));
         app.Press("Ctrl+/");

@@ -13,7 +13,7 @@ namespace Mnemosyne.App;
 public class ToneGraph : FrameworkElement
 {
     protected const double Side = 256;
-    readonly int[] histogram;
+    int[] histogram;
     double black, white = 255;
 
     public ToneGraph(int[] histogram, double height)
@@ -22,6 +22,12 @@ public class ToneGraph : FrameworkElement
         (Width, Height) = (Side, height);
         SnapsToDevicePixels = true;
         HorizontalAlignment = HorizontalAlignment.Center;
+    }
+
+    public void Show(int[] tones)
+    {
+        histogram = tones;
+        InvalidateVisual();
     }
 
     public void Mark(double blackPoint, double whitePoint)
@@ -86,6 +92,14 @@ public sealed class CurveEditor : ToneGraph
     protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(this);
 
     public JsonArray Points => [.. points.Select(p => new JsonArray(p.X, p.Y))];
+
+    public void SetPoints(JsonArray to)
+    {
+        if (dragging >= 0) return;
+        points = [.. to.Select(p => (p![0]!.GetValue<double>(), p[1]!.GetValue<double>()))];
+        chosen = Math.Min(chosen, points.Count - 1);
+        InvalidateVisual();
+    }
 
     public void Reset()
     {

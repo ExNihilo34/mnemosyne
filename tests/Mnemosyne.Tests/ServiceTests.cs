@@ -256,6 +256,7 @@ public sealed class SettingsTests : IDisposable
         var s = new SettingsStore(folder).Current;
         Assert.InRange(s.UndoSteps, 10, 1000);
         Assert.InRange(s.UndoMemoryMB, 128, 8192);
+        Assert.Equal([100, 100, 115, 130, 150, 150], new[] { int.MinValue, 100, 120, 130, 145, int.MaxValue }.Select(x => new AppSettings { Size = x }.Tidy().Size));
         Assert.Equal(("claude", new AppSettings().ClaudeModel), (s.AiProvider, s.ClaudeModel));
     }
 

@@ -55,6 +55,9 @@ public class BigPictureTests
         Dialog("Gaussian Blur", "filter", "filter.blur", "radius", "10");
         Dialog("Hue/Saturation", "image", "adjust.hueSaturation", "hue", "40");
         Dialog("Levels", "image", "adjust.levels", "black", "30");
+        Time("Adjustment layer", () => app.Menu("layer", "adjust-layer.adjust_light_color"), "Add Light", 12);
+        Time("Adjustment slider", () => app.Set("adjust-exposure", "40"), "Change Light", 6);
+        Time("Merge Down", () => app.Press("Ctrl+E"), "Merge Down", 12);
         Time("Find Edges", () => app.Menu("filter", "filter.edges"), "Find Edges", 12);
         Time("Rotate", () => app.Menu("image", "image.rotate90"), "Rotate", 12);
         Time("Free Transform", () =>
@@ -79,6 +82,6 @@ public class BigPictureTests
         double silence = LongestSilence(app, () => app.Status.StartsWith("Saved"), 25);
         report.Add($"Save: {save.ElapsedMilliseconds} ms, longest silence {silence:0} ms, {new FileInfo(file).Length / 1048576} MB");
         Assert.True(silence < 400, string.Join("; ", report));
-        if (Environment.GetEnvironmentVariable("MNEMOSYNE_SHOTS") is { } shots) File.WriteAllLines(Path.Combine(shots, "big-picture.txt"), report);
+        if (Environment.GetEnvironmentVariable("MNEMOSYNE_SHOTS") is { } shots) File.WriteAllLines(Path.Combine(Directory.CreateDirectory(shots).FullName, "big-picture.txt"), report);
     }
 }

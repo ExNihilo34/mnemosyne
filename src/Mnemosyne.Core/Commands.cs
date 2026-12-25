@@ -41,8 +41,8 @@ public sealed partial class Editor
 
     static readonly HashSet<string> slow =
     [
-        .. PixelOp.Names, "heal_area", "select_color", "fill_area", "feather_selection", "select_subject", "remove_background", "crop_image", "crop_to_selection", "resize_image",
-        "resize_canvas", "rotate_image", "flip_image", "flatten_image", "merge_down", "layer_via_copy", "add_layer_mask", "remove_layer_mask", "set_layer_mask", "invert_layer_mask", "set_layer_effects", "select_polygon", "select_ellipse", "move_layer", "transform_layer", "draw_gradient",
+        .. PixelOp.Names, "heal_area", "select_color", "fill_area", "feather_selection", "change_selection", "select_layer_pixels", "select_subject", "remove_background", "crop_image", "crop_to_selection", "resize_image",
+        "resize_canvas", "rotate_image", "flip_image", "flatten_image", "merge_down", "layer_via_copy", "add_layer_mask", "remove_layer_mask", "add_adjustment_layer", "set_layer_mask", "invert_layer_mask", "set_layer_effects", "select_polygon", "select_ellipse", "move_layer", "align_layer", "transform_layer", "draw_gradient",
     ];
 
     (CommandInfo, Args) Prepare(string name, JsonNode? args, CommandSource source)
@@ -51,7 +51,9 @@ public sealed partial class Editor
         if (source == CommandSource.Ai && !cmd.Ai) throw new CommandException($"\"{name}\" can't be used by the AI");
         if (cmd.NeedsDocument && Doc is null) throw new CommandException("no image is open");
         if (Busy) throw new CommandException($"Mnemosyne is still working on {BusyLabel}. Try again in a moment");
-        if (source == CommandSource.Ai && Doc is { MaskActive: true } d)
+        KeepAdjustment();
+        forAi = source == CommandSource.Ai;
+        if (forAi && Doc is { MaskActive: true, ActiveLayer.Adjustment: null } d)
         {
             d.MaskActive = false; // the AI always means the layer
             Notify(Change.Layers);
@@ -180,6 +182,19 @@ public sealed partial class Editor
                 SetProperty(l, "Layer Opacity", l.Opacity, a.Num("opacity"), v => l.Opacity = v);
                 return Ok(("layer_id", l.Id), ("opacity", l.Opacity));
             },
+            ["set_layer_clipping"] = a =>
+            {
+                var l = Target(a);
+                bool on = a.Flag("clipped");
+                if (on)
+                {
+                    int i = D.IndexOf(l.Id);
+                    if (i == 0) throw new CommandException($"there is no layer below \"{l.Name}\" to clip it to");
+                    if (D.Layers[i - 1].Adjustment is not null && Compositor.BaseOf(D.Layers, D.Layers[i - 1]) is null) throw new CommandException($"the layer below, \"{D.Layers[i - 1].Name}\", is an adjustment layer and has no shape to clip to. Move \"{l.Name}\" down first");
+                }
+                SetProperty(l, on ? "Clip to Layer Below" : "Release from Layer Below", l.Clipped, on, v => l.Clipped = v);
+                return Ok(("layer_id", l.Id), ("clipped", l.Clipped));
+            },
             ["delete_layer"] = a =>
             {
                 var l = Target(a);
@@ -198,7 +213,7 @@ public sealed partial class Editor
             },
             ["layer_via_copy"] = a =>
             {
-                var from = Target(a);
+                var from = WithPixels(Target(a));
                 bool cut = a.Flag("cut");
                 string label = cut ? "Layer via Cut" : "Layer via Copy";
                 return History.Grouped(label, () =>
@@ -216,10 +231,23 @@ public sealed partial class Editor
                 int i = D.IndexOf(top.Id);
                 if (i <= 0) throw new CommandException("there is no layer below to merge into");
                 var below = D.Layers[i - 1];
+                if (below.Adjustment is not null) throw new CommandException($"the layer below, \"{below.Name}\", is an adjustment layer and can't hold a picture. Merge that one down first, or move it");
+                bool onto = Compositor.BaseOf(D.Layers, top) == below;
+                if (below.Clipped && !top.Clipped) throw new CommandException($"\"{below.Name}\" is clipped to the layer below it, so \"{top.Name}\" would be cut off too. Release it from the layer below first");
                 return History.Grouped("Merge Down", () =>
                 {
+                    // What is clipped has to be cut to the shape of the layer before that gets its outline and shadow for good.
+                    var joined = onto ? new Raster(D.Width, D.Height) : null;
+                    if (joined is not null)
+                    {
+                        var one = Compositor.Scene([below, top]);
+                        if (one.Count > 0) Compositor.Draw([one[0] with { Blend = SKBlendMode.SrcOver, Opacity = 1 }], joined, joined.Bounds());
+                        else joined = null; // the layer below is hidden
+                    }
                     MergeLook(below, "Merge Down");
-                    if (top.Visible)
+                    if (joined is not null) Paint(below, "Merge Down", (px, area) => px.WriteRegion(area, joined.CopyRegion(area)), clip: false);
+                    else if (top is { Visible: true, Adjustment: not null }) MergeAdjustment(top, below);
+                    else if (top.Visible)
                         PaintWith(below, "Merge Down", c =>
                         {
                             using var img = top.Shown.AsImage();
@@ -318,9 +346,10 @@ public sealed partial class Editor
                     OffsetY = (int)Math.Round(a.Num("source_y") - first.Y),
                 });
             },
+            ["retouch_stroke"] = a => RunStroke(a, "Retouch", new StrokeSettings { Kind = StrokeKind.Retouch, Retouch = Enum.Parse<RetouchKind>(a.Text("effect", "lighten"), ignoreCase: true) }),
             ["heal_area"] = a =>
             {
-                var layer = PaintTarget(a);
+                var layer = WithPixels(PaintTarget(a));
                 float size = (float)a.Num("size", 30);
                 var points = a.Points("points");
                 var hole = Shape((c, p) =>
@@ -338,23 +367,22 @@ public sealed partial class Editor
                 if (D.Selection?.Mask.Data is { } selected)
                     for (int i = 0; i < selected.Length; i++)
                         if (selected[i] == 0) hole.Data[i] = 0;
-                if (Selection.From(hole) is not { } found) return null;
-                // Enough of the surroundings to find matching pieces, but not the whole of a big picture.
-                var around = found.Bounds.Grow(Math.Max(80, Math.Max(found.Bounds.W, found.Bounds.H))).Intersect(D.Bounds);
-                Paint(layer, "Healing Brush", (px, area) =>
-                {
-                    var work = PixelBuffer.Read(px, around);
-                    if (px.Part(around).IsEmpty()) throw new CommandException($"there is nothing on the layer \"{layer.Name}\" there. Click the layer with the picture first");
-                    var part = new byte[around.W * around.H];
-                    for (int y = 0; y < around.H; y++) Buffer.BlockCopy(hole.Data, (around.Y + y) * hole.Width + around.X, part, y * around.W, around.W);
-                    if (!Healing.Fill(work, part)) throw new CommandException("there isn't enough picture around that spot to fill it. Use a smaller brush");
-                    work.Write(px, area, area.X - around.X, area.Y - around.Y);
-                }, bounds: found.Bounds);
+                HealHole(layer, "Healing Brush", hole, "Use a smaller brush", clip: true);
+                return null;
+            },
+            ["remove_selected"] = a =>
+            {
+                var layer = PaintTarget(a);
+                if (layer.Text is not null) throw new CommandException($"\"{layer.Name}\" is a layer with words. Click the layer with the picture first");
+                if (D.Selection is not { } sel) throw new CommandException("select what should disappear first");
+                WithPixels(layer);
+                // Selections often stop a pixel or two before the thing really ends, and that rest would show up again all over the filling.
+                HealHole(layer, "Remove", Selection.Grow(sel.Mask, a.Int("grow", 3)), "Select less", clip: false);
                 return null;
             },
             ["fill_area"] = a =>
             {
-                var layer = PaintTarget(a);
+                var layer = WithPixels(PaintTarget(a));
                 var source = a.Flag("sample_all_layers") ? D.Composite() : layer.Pixels;
                 var mask = Selection.ColorRange(PixelBuffer.Read(source, source.Bounds()), a.Int("x"), a.Int("y"), a.Num("tolerance", 32), a.Flag("contiguous", true));
                 if (Selection.From(mask) is not { } found) return null;
@@ -410,7 +438,7 @@ public sealed partial class Editor
             },
             ["select_color"] = a =>
             {
-                var source = a.Flag("sample_all_layers") ? D.Composite() : Target(a).Shown;
+                var source = a.Flag("sample_all_layers") ? D.Composite() : Seen(Target(a));
                 return Select(Selection.ColorRange(PixelBuffer.Read(source, source.Bounds()), (int)Math.Floor(a.Num("x")), (int)Math.Floor(a.Num("y")), a.Num("tolerance", 32), a.Flag("contiguous", true)), a, "Magic Wand");
             },
             ["feather_selection"] = a =>
@@ -420,9 +448,36 @@ public sealed partial class Editor
                 SetSelection(next, "Feather");
                 return Ok(("selected", next?.BoundsJson()));
             },
+            ["change_selection"] = a =>
+            {
+                if (D.Selection is not { } s) throw new CommandException("nothing is selected");
+                double smooth = a.Num("smooth"), grow = a.Num("grow"), soften = a.Num("soften");
+                if (smooth == 0 && grow == 0 && soften == 0) return Ok(("selected", s.BoundsJson()));
+                if (Selection.From(SelectionEdge.Change(s.Mask, smooth, grow, soften)) is not { } next) throw new CommandException("that would leave nothing selected. Move the edge in by less");
+                SetSelection(next, "Selection Edge");
+                return Ok(("selected", next.BoundsJson()));
+            },
+            ["select_layer_pixels"] = a =>
+            {
+                var layer = WithPixels(Target(a));
+                var shown = layer.Shown;
+                var mask = new Mask(shown.Width, shown.Height);
+                Par.Rows(shown.Height, (y0, y1) =>
+                {
+                    for (int y = y0; y < y1; y++)
+                    {
+                        var row = shown.Row(y);
+                        for (int x = 0; x < shown.Width; x++) mask.Data[y * shown.Width + x] = (byte)(row[x] >> 24);
+                    }
+                });
+                if (Selection.From(mask) is null) throw new CommandException($"there is nothing on \"{layer.Name}\"");
+                var next = Selection.From(Selection.Combine(D.Selection, mask, a.Text("mode", "replace")));
+                SetSelection(next, "Select Layer Pixels");
+                return Ok(("selected", next?.BoundsJson()));
+            },
             ["select_subject"] = a =>
             {
-                var source = a.Flag("sample_all_layers", true) ? D.Composite() : D.ActiveLayer.Shown;
+                var source = a.Flag("sample_all_layers", true) ? D.Composite() : Seen(D.ActiveLayer);
                 var (mask, _) = Selection.Background(PixelBuffer.Read(source, source.Bounds()), a.Num("tolerance", 32));
                 var sel = Selection.From(Selection.Combine(D.Selection, Selection.Invert(mask), a.Text("mode", "replace")));
                 if (sel is null) throw new CommandException("couldn't find a subject: the whole image looks like background");
@@ -437,7 +492,7 @@ public sealed partial class Editor
             },
 
             // ---------- moving and the whole picture ----------
-            ["move_layer"] = MoveLayer,
+            ["move_layer"] = a => MoveLayer(Target(a), a.Int("dx"), a.Int("dy")),
             ["transform_layer"] = TransformLayer,
             ["crop_image"] = a => a.Num("angle") is var angle && angle != 0 ? CropTurned(a.Num("x"), a.Num("y"), a.Int("width"), a.Int("height"), angle) : Crop(a.Int("x"), a.Int("y"), a.Int("width"), a.Int("height")),
             ["crop_to_selection"] = _ =>
@@ -451,7 +506,7 @@ public sealed partial class Editor
                 double sx = w / (double)D.Width, sy = ht / (double)D.Height;
                 return Transform("Image Size", w, ht, px => Resample.Resize(px, w, ht),
                     // Text stays editable when the picture is scaled evenly.
-                    t => Math.Abs(sx - sy) < 0.01 ? t with { X = t.X * sx, Y = t.Y * sy, Size = t.Size * sx, OutlineWidth = t.OutlineWidth * sx } : null, Math.Sqrt(sx * sy));
+                    t => Math.Abs(sx - sy) < 0.01 ? t with { X = t.X * sx, Y = t.Y * sy, Size = t.Size * sx, OutlineWidth = t.OutlineWidth * sx } : null, Math.Sqrt(sx * sy), l => l with { At = (int)Math.Round(l.At * (l.Upright ? sx : sy)) });
             },
             ["resize_canvas"] = a =>
             {
@@ -465,16 +520,23 @@ public sealed partial class Editor
                 int deg = a.Int("degrees");
                 if (deg is not (90 or 180 or 270)) throw new CommandException("degrees must be 90, 180 or 270");
                 bool swap = deg != 180;
-                return Transform($"Rotate {deg}°", swap ? D.Height : D.Width, swap ? D.Width : D.Height, px => Turn(px, deg, false, false), _ => null);
+                var (oldW, oldH) = (D.Width, D.Height);
+                return Transform($"Rotate {deg}°", swap ? D.Height : D.Width, swap ? D.Width : D.Height, px => Turn(px, deg, false, false), _ => null, lines: l => deg switch
+                {
+                    90 => new RulerLine(!l.Upright, l.Upright ? l.At : oldH - l.At),
+                    270 => new RulerLine(!l.Upright, l.Upright ? oldW - l.At : l.At),
+                    _ => l with { At = (l.Upright ? oldW : oldH) - l.At },
+                });
             },
             ["flip_image"] = a =>
             {
                 bool across = a.Text("direction") == "horizontal";
-                return Transform(across ? "Flip Horizontal" : "Flip Vertical", D.Width, D.Height, px => Turn(px, 0, across, !across), _ => null);
+                int size = across ? D.Width : D.Height;
+                return Transform(across ? "Flip Horizontal" : "Flip Vertical", D.Width, D.Height, px => Turn(px, 0, across, !across), _ => null, lines: l => l.Upright == across ? l with { At = size - l.At } : l);
             },
             ["remove_background"] = a =>
             {
-                var layer = Target(a);
+                var layer = WithPixels(Target(a));
                 var (mask, fraction) = Selection.Background(PixelBuffer.Read(layer.Pixels, layer.Pixels.Bounds()), a.Num("tolerance", 32));
                 if (fraction > 0.97) throw new CommandException("almost everything looks like background. Try a lower tolerance.");
                 var soft = Selection.Feather(mask, a.Num("softness", 1));
@@ -496,6 +558,9 @@ public sealed partial class Editor
         };
         AddMaskCommands(h);
         AddEffectCommands(h);
+        AddAdjustmentCommands(h);
+        AddAlignCommand(h);
+        AddGuideCommand(h);
         foreach (string op in PixelOp.Names)
             h[op] = a =>
             {
@@ -523,18 +588,27 @@ public sealed partial class Editor
     /// <summary>Moves a layer to a position counted from the bottom (0 = behind everything).</summary>
     public void MoveInStack(Layer layer, int to)
     {
+        KeepAdjustment();
         var d = D;
         int from = d.IndexOf(layer.Id);
         to = Math.Clamp(to, 0, d.Layers.Count - 1);
         if (from == to) return;
-        void Move(int position)
+        void Move(int position, bool clipped)
         {
             d.Layers.Remove(layer);
             d.Layers.Insert(position, layer);
+            layer.Clipped = clipped;
             Edited(Change.Layers | Change.Pixels, d.Bounds);
         }
-        Move(to);
-        History.Record(new HistoryEntry("Arrange Layer", () => Move(from), () => Move(to)));
+        // Between clipped layers it joins them. Away from the layer it was clipped to, it is whole again.
+        bool was = layer.Clipped;
+        var on = Compositor.BaseOf(d.Layers, layer);
+        var order = d.Layers.Where(l => l != layer).ToList();
+        order.Insert(to, layer);
+        layer.Clipped = true;
+        bool now = Compositor.BaseOf(order, layer) is { } next && (next == on || to + 1 < order.Count && order[to + 1].Clipped);
+        Move(to, now);
+        History.Record(new HistoryEntry("Arrange Layer", () => Move(from, was), () => Move(to, now)));
         if (!Busy) Flush();
     }
 
@@ -628,7 +702,7 @@ public sealed partial class Editor
 
     JsonObject? RunStroke(Args a, string label, StrokeSettings settings)
     {
-        var session = new StrokeSession(PaintTarget(a), D.Selection, settings with { Size = a.Num("size", 20), Hardness = a.Num("hardness", 0.8), Opacity = a.Num("opacity", 1) });
+        var session = new StrokeSession(WithPixels(PaintTarget(a)), D.Selection, settings with { Size = a.Num("size", 20), Hardness = a.Num("hardness", 0.8), Opacity = a.Num("opacity", 1) });
         foreach (var (x, y) in a.Points("points")) session.Add(x, y);
         CommitStroke(session, label);
         return null;
@@ -742,15 +816,21 @@ public sealed partial class Editor
     public (byte R, byte G, byte B, byte A) SampleColor(int x, int y, Layer? only = null)
     {
         if (!D.Bounds.Contains(x, y)) throw new CommandException("that point is outside the image");
-        return only is not null ? only.Shown.Pixel(x, y) : D.Composite(new IntRect(x, y, 1, 1)).Pixel(0, 0);
+        return only is { Adjustment: null } ? only.Shown.Pixel(x, y) : D.Composite(new IntRect(x, y, 1, 1)).Pixel(0, 0);
     }
 
     // ---------- moving, cropping, turning ----------
 
-    JsonObject? MoveLayer(Args a)
+    JsonObject? MoveLayer(Layer layer, int dx, int dy)
     {
-        var layer = Target(a);
-        int dx = a.Int("dx"), dy = a.Int("dy");
+        if (layer.Adjustment is not null)
+        {
+            // Only the place where it works can move.
+            if (layer.Mask is null) throw new CommandException($"\"{layer.Name}\" changes the whole picture, so there is nothing to move. Give it a mask to choose where it works");
+            if (D.Selection is not null) throw new CommandException("deselect first (Ctrl+D) to move the mask of an adjustment layer");
+            MoveMask(layer, Placement.None with { Dx = dx, Dy = dy }, D.Bounds, "Move");
+            return null;
+        }
         if (D.Selection is not { } sel)
             return History.Grouped<JsonObject?>("Move", () =>
             {
@@ -855,7 +935,7 @@ public sealed partial class Editor
         var result = new Raster(w, h);
         CopyInto(px, result, ox, oy);
         return result;
-    }, t => t with { X = t.X + ox, Y = t.Y + oy });
+    }, t => t with { X = t.X + ox, Y = t.Y + oy }, lines: l => l with { At = l.At + (l.Upright ? ox : oy) });
 
     JsonObject Crop(int x, int y, int width, int height)
     {

@@ -9,15 +9,26 @@ Mnemosyne is a native Windows program: it opens in under a second and has no web
 ## What it can do
 
 - Open PNG, JPG, WebP, GIF and BMP pictures (or drop them on the window), place them as layers, and save as PNG, JPG or WebP
-- **Photoshop files (.psd, .psb)** open with their layers, masks and blend modes. Adjustment layers, layer effects and editable text are not taken over yet; Mnemosyne tells you when a file has some
+- **Photoshop files (.psd, .psb)** open with their layers, masks and blend modes. Adjustment layers, layer effects and editable text are not taken over yet; Mnemosyne tells you when a file has some. **Save As can write .psd files too**, with layers, masks, blend modes and clipped layers
 - **Mnemosyne projects (.mnem)** keep layers, editable text, blend modes and opacity. Projects from version 1 open as before.
 - **Layers** with 16 blend modes, opacity, duplicate, merge and flatten. Drag a layer up or down to change what is in front, or right-click it.
 - **Layer masks**: hide parts of a layer by painting on its mask, and bring them back any time
 - **Outline and Shadow**: give words, shapes and cut-out pictures an outline, a shadow or a glow that follows every later change
 - **Healing Brush** (J): paint over a spot, a wire or a small object to make it disappear
 - **Free Transform** (Ctrl+T): resize, turn, stretch or mirror a layer or a selected part, with the mouse or exact numbers
-- **Tools**: Move, Marquee, Lasso, Magic Wand, Crop, Eyedropper, Brush, Clone Stamp, Healing Brush, Eraser, Gradient, Paint Bucket, Type, Shape, Hand and Zoom
+- **Export** (Ctrl+Shift+E): a JPEG, PNG or WebP copy to share, with the finished file and its size on screen before you save it
+- **Search** (Ctrl+F) finds every command and tool, also by other words for it
+- **Night or Day**: dark or light colors, or the same as Windows (Edit > Preferences)
+- **Bigger text and buttons** in four sizes, for big screens and tired eyes (Edit > Preferences)
+- **Selection Edge** (Ctrl+Alt+R): grow, shrink, smooth and soften a selection while you watch its outline
+- **Rulers and guide lines** (Ctrl+R) that things snap to, kept in projects and Photoshop files
+- **Remove** (Shift+Delete): what you selected disappears, and the place is filled with what is around it
+- **Clip to Layer Below** (Ctrl+Alt+G): a photo inside words or a shape, or an adjustment for one layer only
+- **Only the picture** (F) hides the panels, and holding \ shows how the picture was when you opened it
+- **Snapping and align buttons**: layers fall into line with the picture and with each other, or go to an edge or the middle with one click
+- **Tools**: Move, Marquee, Lasso, Magic Wand, Crop, Eyedropper, Brush, Clone Stamp, Healing Brush, Retouch Brush, Eraser, Gradient, Paint Bucket, Type, Shape, Hand and Zoom
 - **Selections**: painting, filters and adjustments stay inside them. Add with Shift, subtract with Alt, feather, inverse, select the subject.
+- **Adjust panel**: looks and adjustments as layers of their own. See every look on your own picture, pick one, and change or remove it at any time, even after saving a project
 - **Light and Color** (Ctrl+Shift+A): brightness, contrast, warmth and more for photos in one window, with ready-made looks
 - **Adjustments** that show on the picture while you change them: Levels, Curves, Brightness/Contrast, Hue/Saturation, Invert, Desaturate, Posterize, Threshold, Auto Tone
 - **Filters**: Gaussian Blur, Motion Blur, Unsharp Mask, Add Noise, Mosaic, Find Edges, Emboss
@@ -28,6 +39,7 @@ Mnemosyne is a native Windows program: it opens in under a second and has no web
 - **AI Assistant**: ask Claude or a free local model to draw or change something. Each request is one Ctrl+Z.
 - **Claude desktop app**: ask Claude in its own window and watch it work in Mnemosyne
 - **Generate Image** with Stable Diffusion on your own computer
+- A calm, modern look with round floating panels and neutral gray around your picture. Its rules are in [DESIGN.md](DESIGN.md)
 - Everything works with the keyboard too. Press F1 for a short guide and Ctrl+F1 for all shortcuts.
 
 Pictures can be up to 100 megapixels and 16,000 pixels on a side. Bigger photos open at a smaller size, and your original file is left alone.

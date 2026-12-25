@@ -24,6 +24,8 @@ public sealed class Args(JsonObject values)
         return new SKPoint((float)a[0]!.GetValue<double>(), (float)a[1]!.GetValue<double>());
     }
 
+    public List<double> Numbers(string key) => [.. Json[key]!.AsArray().Select(n => n!.GetValue<double>())];
+
     public List<(double X, double Y)> Points(string key) =>
         Json[key]!.AsArray().Select(p => (p![0]!.GetValue<double>(), p[1]!.GetValue<double>())).ToList();
 }

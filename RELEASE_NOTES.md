@@ -1,6 +1,39 @@
-# Mnemosyne 2
+# Mnemosyne 4
 
 A free image editor for Windows. Do anything by hand, or just ask the AI.
+
+## New in version 4
+
+**Change your mind about colors at any time.** The new **Adjust** panel, next to the AI Assistant, shows seven looks on your own picture. Click one and it becomes a layer of its own: move its sliders today, next week or after opening the project again, compare with one click, or delete it. Your picture itself is never changed.
+
+- Nine kinds: Light and Color, Levels, Curves, Brightness/Contrast, Hue/Saturation, Black and White, Invert, Posterize and Threshold.
+- Select a part first, and only that part changes. Paint on the mask to choose more precisely.
+- More room for your layers: the two color squares now sit at the foot of the tool bar.
+
+**Everyday work got easier**
+
+- **Remove something**: select it and press Remove. Its place is filled from the surroundings.
+- **A small bar by your selection** with the useful next steps. **Selection Edge** (Ctrl+Alt+R) grows, shrinks, smooths or softens it while you watch.
+- **Export** (Ctrl+Shift+E) shows the finished file and its real size before you save it.
+- **Save as a Photoshop file** with your layers and masks. Words and adjustments look the same there, but become part of the picture.
+- **Search** (Ctrl+F) finds every command and tool.
+- **Things snap into line** when you move them. Rulers (Ctrl+R), guide lines and align buttons help too.
+- **Clip a photo to the words or shape below it** (Ctrl+Alt+G).
+- **Retouch Brush** (O): lighten, darken, color, soften or sharpen just one spot.
+- **Only the picture** (F), and hold \ to compare with how it was.
+- **Light colors** and **bigger text and buttons**, in Preferences.
+
+Projects with these layers need version 4. An older version tells you so and leaves the file alone.
+
+## New in version 3
+
+A completely new look, taken from the app icon. Everything works as before, and your files and settings stay the same.
+
+- **Your picture stands out.** Panels float on a dark window, and the area around the picture is pure gray, so colors look right.
+- **One title bar** with the menus, the name of your picture and "Not saved" while there are unsaved changes.
+- **A new start screen** that shows your recent photos.
+- **New icons, buttons, sliders and windows**, all in one style and easy to read.
+- **The AI Assistant** has its own color and offers a few ideas to start with.
 
 ## New in version 2
 

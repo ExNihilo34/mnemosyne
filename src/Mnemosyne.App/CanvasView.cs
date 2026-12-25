@@ -11,13 +11,10 @@ namespace Mnemosyne.App;
 /// <summary>A mouse position in image pixels, with the keys held down.</summary>
 public readonly record struct Pointer(double X, double Y, bool Shift, bool Alt, bool Ctrl);
 
-/// <summary>A picture shown in place of a layer for a moment: a filter preview, or a layer being dragged.</summary>
-/// <param name="Step">How many image pixels one pixel of it covers.</param>
-/// <param name="Place">For Free Transform: where every one of its pixels goes. X, Y and Step don't count then.</param>
-public sealed record PreviewPart(Raster Pixels, double X, double Y, double Step, SKMatrix? Place = null);
-
+/// <summary>Pictures shown in place of a layer for a moment: a filter preview, or a layer being dragged.</summary>
 /// <param name="UnderMask">The parts don't have the hidden parts of the layer taken out yet.</param>
-public sealed record LayerPreview(string LayerId, IReadOnlyList<PreviewPart> Parts, bool UnderMask = false);
+/// <param name="Bare">The parts don't have the outline and shadow of the layer yet.</param>
+public sealed record LayerPreview(string LayerId, IReadOnlyList<ScenePart> Parts, bool UnderMask = false, bool Bare = false);
 
 /// <summary>
 /// Shows the picture, and handles zooming and moving around. It never changes the picture itself.
@@ -29,6 +26,7 @@ public sealed class CanvasView : FrameworkElement
     static readonly SKShader checker = MakeChecker();
 
     readonly Editor editor;
+    Raster? screen; // where the layers are put together
     WriteableBitmap? stage; // the layers put together, exactly as big as the view
     bool all = true;
     IntRect dirty;
@@ -45,8 +43,11 @@ public sealed class CanvasView : FrameworkElement
     public double PanY { get; private set; }
     /// <summary>Screen pixels per WPF unit.</summary>
     public double Dpi { get; private set; } = 1;
+    /// <summary>How much bigger than normal text and buttons are. The picture does not grow with them.</summary>
+    public double Enlarged { get; set; } = 1;
     /// <summary>Where the mouse is, in screen pixels inside the view; null when it is elsewhere.</summary>
     public Point? Mouse { get; private set; }
+    public GuideLines Lines { get; }
 
     public Tool? Tool { get; private set; }
 
@@ -56,11 +57,14 @@ public sealed class CanvasView : FrameworkElement
     public CanvasView(Editor editor)
     {
         this.editor = editor;
+        Lines = new GuideLines(this, editor);
         Overlay = new OverlayView(this, editor);
         ClipToBounds = true;
         Focusable = true;
         FocusVisualStyle = null;
         SnapsToDevicePixels = true;
+        (RenderTransform, Overlay.RenderTransform) = (nudge, nudge);
+        LayoutUpdated += (_, _) => StartOnWholePixel();
         editor.Changed += OnChanged;
         editor.BusyChanged += () => Dispatcher.BeginInvoke(() => { if (!editor.Busy) Schedule(); });
     }
@@ -87,6 +91,7 @@ public sealed class CanvasView : FrameworkElement
         if ((change & (Change.Layers | Change.Document | Change.Size)) != 0) Redraw();
         else if ((change & Change.Pixels) != 0) Redraw(area);
         if ((change & (Change.Selection | Change.Size | Change.Document)) != 0) Overlay.SelectionChanged();
+        else if ((change & Change.Guides) != 0) Overlay.InvalidateVisual();
     }
 
     // ---------- drawing ----------
@@ -114,6 +119,20 @@ public sealed class CanvasView : FrameworkElement
         });
     }
 
+    /// <summary>Another picture shown in place of this one, such as how it was before. Null for the real one.</summary>
+    public Raster? Instead
+    {
+        get => instead;
+        set
+        {
+            if (instead == value) return;
+            instead = value;
+            Redraw();
+            Overlay.InvalidateVisual();
+        }
+    }
+    Raster? instead;
+
     /// <summary>Shows something else in place of a layer, or stops doing so.</summary>
     public LayerPreview? Preview
     {
@@ -125,9 +144,6 @@ public sealed class CanvasView : FrameworkElement
             Redraw();
         }
     }
-
-    sealed record Part(SKImage Image, double X, double Y, double Step, SKMatrix? Place = null);
-    sealed record Item(SKBlendMode Blend, byte Alpha, List<Part> Parts, Part? Mask = null);
 
     /// <summary>The half-size copy (0 = full size) that fits the current zoom best.</summary>
     public int MipLevel => Zoom >= 1 ? 0 : Math.Max(0, (int)Math.Floor(Math.Log2(1 / Zoom) + 0.001));
@@ -152,107 +168,31 @@ public sealed class CanvasView : FrameworkElement
         if (target.IsEmpty) return;
 
         int level = MipLevel;
-        var items = new List<Item>();
-        var keep = new List<Raster>();
-        foreach (var l in d.Layers)
-        {
-            if (!l.Visible || l.Opacity <= 0) continue;
-            var parts = new List<Part>();
-            Part? mask = null;
-            if (preview?.LayerId == l.Id && preview.UnderMask && l is { MaskOn: true, Mask: { } m })
-            {
-                var px = m.Mip(level);
-                keep.Add(px);
-                mask = new Part(px.AsImage(), 0, 0, 1 << level);
-            }
-            if (preview?.LayerId == l.Id)
-                foreach (var p in preview.Parts)
-                {
-                    parts.Add(new Part(p.Pixels.AsImage(), p.X, p.Y, p.Step, p.Place));
-                    keep.Add(p.Pixels);
-                }
-            else
-            {
-                var px = l.Mip(level);
-                keep.Add(px);
-                parts.Add(new Part(px.AsImage(), 0, 0, 1 << level));
-            }
-            items.Add(new Item(BlendModes.For(l.BlendMode), (byte)Math.Round(Math.Clamp(l.Opacity, 0, 1) * 255), parts, mask));
-        }
+        var seen = target.Intersect(image);
+        var scene = instead is not null ? [] : Compositor.Scene(d.Layers, level, l => preview is null || preview.LayerId != l.Id ? null
+            : new SceneItem(BlendModes.For(l.BlendMode), l.Opacity, preview.Parts, preview.UnderMask ? Compositor.MaskOf(l, level) : null, Dress: preview.Bare && l.Effects is { } fx ? (fx, d.Width, d.Height) : null));
 
-        stage.Lock();
-        try
-        {
-            nint buffer = stage.BackBuffer;
-            int stride = stage.BackBufferStride;
-            double zoom = Zoom, panX = PanX, panY = PanY;
-            Par.Rows(target.H, (y0, y1) =>
+        // Put together out of sight, because an adjustment has to read what is below it.
+        if (screen is null || (screen.Width, screen.Height) != (whole.W, whole.H)) screen = new Raster(whole.W, whole.H);
+        var px = screen;
+        for (int y = target.Y; y < target.Bottom; y++) px.Row(y).Slice(target.X, target.W).Clear();
+        Compositor.Draw(scene, px, seen, Zoom, PanX, PanY);
+        if (instead is not null)
+            px.Draw(c =>
             {
-                int top = target.Y + y0;
-                var info = new SKImageInfo(target.W, y1 - y0, SKColorType.Bgra8888, SKAlphaType.Premul);
-                using var surface = SKSurface.Create(info, buffer + top * stride + target.X * 4, stride);
-                var c = surface.Canvas;
-                c.Clear(SKColors.Transparent);
-                c.Translate(-target.X, -top);
-                c.ClipRect(new SKRect(image.X, image.Y, image.Right, image.Bottom), SKClipOperation.Intersect, false);
-                using var paint = new SKPaint();
-                // Dark parts of a mask let less of what is below them through.
-                using var bright = SKColorFilter.CreateLumaColor();
-                using var hide = new SKPaint { BlendMode = SKBlendMode.DstIn, ColorFilter = bright };
-                foreach (var item in items)
-                {
-                    paint.BlendMode = item.Blend;
-                    paint.Color = SKColors.White.WithAlpha(item.Alpha);
-                    if (item.Parts.Count == 1 && item.Mask is null) Draw(item.Parts[0], paint);
-                    else
-                    {
-                        // Several pieces of one layer are put together first, then mixed as one.
-                        c.SaveLayer(paint);
-                        foreach (var p in item.Parts) Draw(p, null);
-                        if (item.Mask is { } mask) Draw(mask, hide);
-                        c.Restore();
-                    }
-                }
-                paint.BlendMode = SKBlendMode.DstOver;
-                paint.Color = SKColors.White;
-                paint.Shader = checker;
-                c.DrawPaint(paint);
-                c.Flush();
-
-                void Draw(Part p, SKPaint? with)
-                {
-                    double scale = zoom * p.Step;
-                    c.Save();
-                    if (p.Place is { } place)
-                    {
-                        c.Translate((float)panX, (float)panY);
-                        c.Scale((float)zoom);
-                        c.Concat(place);
-                        using var smooth = with?.Clone() ?? new SKPaint();
-                        smooth.IsAntialias = true;
-                        c.DrawImage(p.Image, 0, 0, new SKSamplingOptions(SKFilterMode.Linear), smooth);
-                        c.Restore();
-                        return;
-                    }
-                    c.Translate((float)(panX + p.X * zoom), (float)(panY + p.Y * zoom));
-                    c.Scale((float)scale);
-                    var how = scale >= 2 || Math.Abs(scale - 1) < 1e-6 ? new SKSamplingOptions(SKFilterMode.Nearest) : new SKSamplingOptions(SKFilterMode.Linear);
-                    c.DrawImage(p.Image, 0, 0, how, with);
-                    c.Restore();
-                }
-            }, minPerPart: 32);
-            stage.AddDirtyRect(new Int32Rect(target.X, target.Y, target.W, target.H));
-        }
-        finally
-        {
-            stage.Unlock();
-            foreach (var i in items)
+                // It may have another shape, after a crop for example. Then it is shown whole, inside the place of the new one.
+                double fit = Math.Min(image.W / (double)instead.Width, image.H / (double)instead.Height), w = instead.Width * fit, h = instead.Height * fit, x = image.X + (image.W - w) / 2, y = image.Y + (image.H - h) / 2;
+                c.ClipRect(new SKRect(seen.X, seen.Y, seen.Right, seen.Bottom));
+                using var img = instead.AsImage();
+                c.DrawImage(img, new SKRect((float)x, (float)y, (float)(x + w), (float)(y + h)), fit < 1 ? new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear) : new SKSamplingOptions(SKFilterMode.Linear));
+            });
+        if (!seen.IsEmpty)
+            px.Draw(c =>
             {
-                foreach (var p in i.Parts) p.Image.Dispose();
-                i.Mask?.Image.Dispose();
-            }
-            GC.KeepAlive(keep);
-        }
+                using var paint = new SKPaint { BlendMode = SKBlendMode.DstOver, Shader = checker };
+                c.DrawRect(new SKRect(seen.X, seen.Y, seen.Right, seen.Bottom), paint);
+            });
+        stage.WritePixels(new Int32Rect(target.X, target.Y, target.W, target.H), px.Data, px.Stride, target.X, target.Y);
         if (full) InvalidateVisual();
     }
 
@@ -263,12 +203,13 @@ public sealed class CanvasView : FrameworkElement
         dc.PushTransform(new ScaleTransform(1 / Dpi, 1 / Dpi));
         // A soft shadow around the picture.
         var r = new Rect(PanX, PanY, Math.Round(d.Width * Zoom), Math.Round(d.Height * Zoom));
-        for (int i = 8; i > 0; i--)
+        for (int i = 24; i > 0; i -= 2)
         {
-            var b = new SolidColorBrush(Color.FromArgb((byte)(7 + (8 - i) * 2), 0, 0, 0));
+            var b = new SolidColorBrush(Color.FromArgb((byte)((4 + (24 - i) / 2) / (Look.Day ? 3 : 1)), 0, 0, 0));
             b.Freeze();
             var o = r;
             o.Inflate(i, i);
+            o.Offset(0, 6);
             dc.DrawRoundedRectangle(b, null, o, i, i);
         }
         dc.Pop();
@@ -287,10 +228,23 @@ public sealed class CanvasView : FrameworkElement
         Resize(RenderSize);
     }
 
+    readonly TranslateTransform nudge = new();
+
+    /// <summary>With bigger text the view can start between two pixels of the screen, and then the whole picture would look blurred. This moves it by that part of a pixel.</summary>
+    void StartOnWholePixel()
+    {
+        if (VisualParent is not Visual parent || PresentationSource.FromVisual(this)?.RootVisual is not { } window) return;
+        double real = Dpi / Enlarged;
+        var at = parent.TransformToAncestor(window).Transform((Point)VisualTreeHelper.GetOffset(this));
+        double x = (Math.Round(at.X * real) / real - at.X) / Enlarged, y = (Math.Round(at.Y * real) / real - at.Y) / Enlarged;
+        if (Math.Abs(x - nudge.X) > 1e-6) nudge.X = x;
+        if (Math.Abs(y - nudge.Y) > 1e-6) nudge.Y = y;
+    }
+
     void Resize(Size before)
     {
         double oldDpi = Dpi;
-        Dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        Dpi = VisualTreeHelper.GetDpi(this).DpiScaleX * Enlarged;
         if (ActualWidth < 1 || ActualHeight < 1) return;
         stage = new WriteableBitmap((int)PxWidth, (int)PxHeight, 96 * Dpi, 96 * Dpi, PixelFormats.Pbgra32, null);
         if (fitted) Fit(allowEnlarge: Zoom > 1);
@@ -414,7 +368,7 @@ public sealed class CanvasView : FrameworkElement
     public void UpdateCursor() =>
         Cursor = panning is not null ? Cursors.ScrollAll : space ? Cursors.Hand : Tool?.Cursor ?? Cursors.Arrow;
 
-    Point Local(MouseEventArgs e)
+    public Point Local(MouseEventArgs e)
     {
         var p = e.GetPosition(this);
         return new Point(p.X * Dpi, p.Y * Dpi);
@@ -564,6 +518,17 @@ public sealed class OverlayView : FrameworkElement
         };
     }
 
+    /// <summary>Shows how a selection would be, without choosing it yet.</summary>
+    public Selection? Trial
+    {
+        get;
+        set
+        {
+            field = value;
+            SelectionChanged();
+        }
+    }
+
     public void SelectionChanged()
     {
         stale = true;
@@ -585,7 +550,7 @@ public sealed class OverlayView : FrameworkElement
         stale = false;
         edge = [];
         int w = (int)Math.Round(ActualWidth * view.Dpi), h = (int)Math.Round(ActualHeight * view.Dpi);
-        if (editor.Doc?.Selection is not { } sel || w < 2 || h < 2)
+        if ((Trial ?? editor.Doc?.Selection) is not { } sel || w < 2 || h < 2)
         {
             timer.Stop();
             ants = null;
@@ -650,9 +615,10 @@ public sealed class OverlayView : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         if (stale) FindEdge();
-        if (editor.Doc is null) return;
+        if (editor.Doc is null || view.Instead is not null) return;
         if (ants is not null && view.Tool?.HidesSelection != true) dc.DrawImage(ants, new Rect(box.X / view.Dpi, box.Y / view.Dpi, box.W / view.Dpi, box.H / view.Dpi));
         dc.PushTransform(new ScaleTransform(1 / view.Dpi, 1 / view.Dpi));
+        view.Lines.Draw(dc);
         view.Tool?.DrawOverlay(dc);
         dc.Pop();
     }
@@ -705,7 +671,7 @@ public sealed class LivePreview(CanvasView view, ImageDocument doc, Layer layer)
                 if (all) while (((long)doc.Width * doc.Height >> (2 * level)) > 2_000_000) level++;
                 var part = await Task.Run(() => Make(run, level, all ? doc.Bounds : area.Grow(margin).Intersect(doc.Bounds)));
                 if (closed) return;
-                if (part is not null) view.Preview = new LayerPreview(layer.Id, [part], UnderMask: true);
+                if (part is not null) view.Preview = new LayerPreview(layer.Id, [part], UnderMask: true, Bare: true);
             }
         }
         finally
@@ -714,7 +680,7 @@ public sealed class LivePreview(CanvasView view, ImageDocument doc, Layer layer)
         }
     }
 
-    PreviewPart? Make(Action<PixelBuffer> run, int level, IntRect area)
+    ScenePart? Make(Action<PixelBuffer> run, int level, IntRect area)
     {
         if (area.IsEmpty) return null;
         var src = bare.Mip(level);
@@ -742,7 +708,7 @@ public sealed class LivePreview(CanvasView view, ImageDocument doc, Layer layer)
                 }
             });
         }
-        return new PreviewPart(result, (double)r.X * step, (double)r.Y * step, step);
+        return new ScenePart(result, (double)r.X * step, (double)r.Y * step, step);
     }
 
     public void Dispose()

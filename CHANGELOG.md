@@ -2,6 +2,100 @@
 
 All notable changes to Mnemosyne. Versions follow MAJOR.MINOR.FIX. Full details of each release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+## 4.14.0 (2026-12-24)
+- **Getting Started** (F1) is now a page of cards for what people want to do: make a photo better, remove something, cut something out, share it.
+- As long as no AI is set up, the Adjust panel with its looks comes first instead of an empty AI panel. When you set up an AI, its panel opens.
+- The start screen points new people to the short guide (F1).
+- The AI Assistant knows where your guide lines are.
+- Fixed: Esc now gives up a guide line while you pull it out of a ruler.
+- New tests go from a new picture to a finished file with the keyboard alone, and check that everything Tab reaches has a name for screen readers.
+
+## 4.13.0 (2026-12-24)
+- **Selection Edge** (Ctrl+Alt+R, or Edge on the small bar): make what you selected bigger, smaller, smoother or softer. The outline on the picture follows the sliders.
+- **Select what is on a layer**: Ctrl+click its little picture in the Layers panel, for example to get the shape of words. With Shift it is added, with Alt taken away.
+
+## 4.12.0 (2026-12-24)
+- **Rulers** (Ctrl+R) along the top and the left of the picture. They count in image pixels and show where the mouse is.
+- **Guide lines**: drag one out of a ruler onto the picture. Whatever you move snaps to it with its edges and its middle. The Move tool takes a guide to another place; drag it off the picture and it is gone.
+- View > Guides puts one at an exact place, adds two through the middle, or clears them all. The AI can do it too.
+- Guides are saved in projects and in Photoshop files, and read from them. They are never part of an exported picture.
+
+## 4.11.0 (2026-12-24)
+- **Remove** (Shift+Delete): select a person, a sign or a stain, and it disappears. The place is filled with what is around it.
+- The filling is much better in big areas, also for the Healing Brush: a horizon or a coast line goes on behind the thing you remove. In four test pictures where the right answer is known, less than half as many pixels are clearly wrong as before. Things that exist only once in a picture, such as half a face, can't be made up this way.
+- **A small bar for what is selected**: Remove, To new layer, Invert and Deselect, right where you work. It makes room while you draw, and View > Selection Bar turns it off and on.
+
+## 4.10.0 (2026-12-24)
+- **Save as a Photoshop file**: Save As can write .psd files with your layers, masks, blend modes, opacity and clipped layers. Words, outlines and shadows, and adjustment layers look the same there but become part of the picture; Mnemosyne says so and offers to save a project too.
+- Mnemosyne never writes over a Photoshop file that another program made, because it can hold things Mnemosyne doesn't know.
+- **A small card after saving or exporting** offers the next step: "Show in folder" after an export, or "Save a project too" when layers would be lost. It goes away by itself or when you go on working.
+
+## 4.9.0 (2026-12-24)
+- **Clip to Layer Below** (Ctrl+Alt+G): a layer shows only where the layer below it is, such as a photo inside words, or a texture on one object. An adjustment layer that is clipped changes only that one layer. In the Layers panel, clipped layers stand a little to the right with an arrow.
+- Clipped layers from Photoshop files stay clipped layers now. Before, they got a mask instead.
+- Projects with clipped layers need Mnemosyne 4.9.0 or newer. An older version says so when you open one there.
+
+## 4.8.0 (2026-12-24)
+- **Bigger text and buttons**: choose one of four sizes in Edit > Preferences. It changes at once, in every window and menu. The picture itself stays exactly as sharp as before, and in a small window everything grows only as far as it fits.
+
+## 4.7.0 (2026-12-24)
+- **Retouch Brush** (O): paint over a part of a photo to make only that part lighter, darker, more or less colorful, softer or sharper. It does what Dodge, Burn, Sponge, Blur and Sharpen do in Photoshop, in one tool. The AI Assistant can use it too.
+
+## 4.6.0 (2026-12-24)
+- **Search** (Ctrl+F, or the button at the top right): type what you want to do and press Enter. It finds every command and tool, also by other words ("cut out", "black and white", "jpg") and with a typing mistake. Commands that can't be used yet say what is missing, and anything else can be handed to the AI Assistant.
+
+## 4.5.0 (2026-12-24)
+- **Light colors**: Edit > Preferences > Colors now has "Day" beside "Night", and "The same as Windows". Mnemosyne offers to start again so you see them right away. Night stays what you get if you change nothing.
+- Every word in both looks has the contrast that WCAG asks for, and a test checks it.
+
+## 4.4.0 (2026-12-24)
+- **Only the picture** (F, or View > Only the Picture): the panels go away and the picture gets the whole window. Tools and keys keep working, and messages show over the picture for a moment. F or Esc brings everything back.
+- **Compare with the original**: hold down \ or the new button beside the zoom to see the picture as it was when you opened it.
+
+## 4.3.0 (2026-12-24)
+- **Export** (File > Export, Ctrl+Shift+E): makes a JPEG, PNG or WebP copy to share. The window shows the finished file as others will see it, with its real size in KB or MB, while you choose the quality and the size in pixels. Each kind says what it is good for.
+- See-through pictures can get white or black behind them, or stay see-through.
+- Exporting never touches your own work: the project keeps its layers, its name and its "Not saved". Export refuses to write over the picture you are working on.
+- Mnemosyne remembers the kind and quality you used last.
+
+## 4.2.0 (2026-12-24)
+- **Layers snap into line** while you move them, with the edges and the middle of the picture and with other layers. A pink line shows what they line up with. Hold Ctrl to move freely, or untick Snap in the bar at the top. Free Transform does the same.
+- **Six align buttons** in the bar of the Move tool put a layer at an edge or in the middle, in one step. The AI Assistant can do it too.
+- **Pick by clicking**: tick it to take the layer you click on in the picture, without looking for it in the list.
+- In a small window every tool can be reached again: the tools stand in two columns, and options that have no room drop their sliders but keep their boxes. In 4.0.0 and 4.1.0 the last five tools were hidden in a window lower than about 750 pixels.
+- See-through pictures have a checkerboard behind them on the start screen, so dark words on them can be read.
+
+## 4.1.0 (2026-12-24)
+- **Your projects show their picture** on the start screen, as photos already did. Each card also says when the file was last changed, and files that are not there any more are dimmed.
+- After a crash, the offer to restore your work shows a picture of it.
+- Outlines and shadows stay in sight while you use Free Transform, move a selected part, or try a filter. Before, they went away until you were done.
+- Files: projects now start with a small picture. Older versions skip it and open them as before.
+
+## 4.0.0 (2026-12-24)
+The part that puts your layers together was rebuilt, and color changes no longer have to be final.
+- **Adjust panel**, next to the AI Assistant: seven looks shown on your own picture, and nine adjustments (Light and Color, Levels, Curves, Brightness/Contrast, Hue/Saturation, Black and White, Invert, Posterize, Threshold).
+- **Adjustment layers**: each one becomes a layer that changes the colors below it and leaves your picture alone. Click it to get its sliders back, hide it to compare, delete it to be rid of it. With something selected it only works there, and you can paint on its mask.
+- The picture follows the sliders at once. However long you drag, it is one step in Undo.
+- **More room**: the two color squares moved to the foot of the tool bar, so the layers and sliders are taller, most of all on a laptop.
+- The AI Assistant and the Claude app can add and change adjustment layers too.
+- Rebuilt inside: the window, saved files, thumbnails and the AI now draw layers with one and the same code. Before there were two, which had to be kept the same by hand.
+- The adjustments in the Image menu still change the layer itself, as before.
+- Files: projects without adjustment layers can still be opened by older versions. A project with them needs 4.0.0; an older version says so and leaves the file alone.
+- Changed: the color code is no longer written next to the color squares. Hold the mouse over a square to see it, or click it.
+
+## 3.0.0 (2026-12-23)
+A new look, called "Night", taken from the app icon. Everything works as before and your files and settings stay the same.
+- **One title bar** instead of two rows: the menus, the name of your picture, "Not saved" while it has unsaved changes, and the window buttons. You can still drag the window by it and double-click it.
+- **Floating panels** with round corners on a darker window, so the picture stands out. The area around the picture is now pure gray, because a tint there changes how you see the colors of a photo.
+- **New start screen** with large buttons, and your recent files as cards that show the photo itself.
+- **New icons** for every tool, drawn in one style and sorted in groups. The bar above the picture shows the tool you are using.
+- **AI Assistant** in the coral and violet of the icon, with one box for your words and the Send button. When it is ready, it offers four ideas; a click only fills in the box.
+- Every window, menu, list, slider and message redrawn to match, with a calm fade that stays off when Windows is set to show no animations.
+- A small light at the bottom left shows ready (green), busy (gold) or a problem (red).
+- Words are easy to read everywhere: a new automatic test measures the contrast of the colors (4.5 to 1 or better).
+- Fixed: the dashed frame around words you type now grows with them, and the last step in the Undo History is no longer cut off.
+- The rules for the look are written down in [DESIGN.md](DESIGN.md), so every later version builds on them.
+
 ## 2.13.0 (2026-12-23)
 - Clearer messages: when a file is damaged, or no image generator is running, Mnemosyne says what you can do. Before, a missing image generator was reported as if the program itself had failed.
 

@@ -92,9 +92,9 @@ public sealed partial class MainWindow
             var pick = new Button { Content = patch, Padding = new Thickness(4) }.Named("field-" + id, label, "Choose another color");
             pick.On(() =>
             {
-                if (ColorDialog.Pick(form, label, color) is not { } c) return;
+                if (ColorDialog.Pick(Window.GetWindow(form)!, label, color) is not { } c) return;
                 Show(c);
-                form.Changed(id);
+                form.Tell(id);
             });
             return Ui.Table("* Auto", "Auto", Ui.Words(label).At(), pick.At(0, 1));
         }, () => color, () => Show(start));

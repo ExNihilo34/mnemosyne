@@ -153,4 +153,34 @@ public class EffectsTests
         Assert.True(clock.Elapsed.TotalSeconds < 5, clock.Elapsed.ToString());
         Console.WriteLine($"effects on 12 megapixels: {clock.ElapsedMilliseconds} ms");
     }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(0.5, 0)]
+    [InlineData(1, 30)]
+    [InlineData(3, 0)]
+    public void A_layer_being_resized_shows_the_outline_and_shadow_it_will_have(double zoom, double angle)
+    {
+        var ed = Support.NewPicture(400, 300, "transparent");
+        ed.Run("draw_rectangle", """{"x":60,"y":70,"width":100,"height":60,"fill":"#cc2222"}""");
+        ed.Run("set_layer_effects", """{"outline_width":8,"outline_color":"#00ff00","shadow_strength":0.8,"shadow_distance":14,"shadow_softness":6}""");
+        var layer = ed.Doc!.ActiveLayer;
+        var how = new Placement(1.5, 1.2, angle, 40, 20);
+        var (piece, box) = ed.PieceToTransform(layer)!.Value;
+        Raster Look(SceneItem item)
+        {
+            var to = new Raster((int)(400 * zoom), (int)(300 * zoom));
+            Compositor.Draw([item], to, to.Bounds(), zoom);
+            return to;
+        }
+        var place = SkiaSharp.SKMatrix.Concat(how.Matrix(box), SkiaSharp.SKMatrix.CreateTranslation(box.X, box.Y));
+        var all = new IntRect(0, 0, (int)(400 * zoom), (int)(300 * zoom));
+        var before = Look(Compositor.Dress(new SceneItem(SkiaSharp.SKBlendMode.SrcOver, 1, [new ScenePart(piece, Place: place)]), layer.Effects!, all, all, zoom, 0, 0));
+        ed.Run("transform_layer", $$"""{"scale_x":1.5,"scale_y":1.2,"angle":{{angle}},"dx":40,"dy":20}""");
+        var after = Look(Compositor.Item(ed.Doc.ActiveLayer));
+        long far = 0;
+        for (int i = 0; i < before.Data.Length; i++) if (Math.Abs(before.Data[i] - after.Data[i]) > 48) far++;
+        Assert.True(far < before.Data.Length * 0.006, $"{far * 100.0 / before.Data.Length:0.00}% of the picture looks different");
+        Assert.Contains(before.Data, b => b != 0);
+    }
 }

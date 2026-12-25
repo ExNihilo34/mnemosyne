@@ -102,6 +102,31 @@ public static class Handles
         dc.DrawEllipse(Brushes.White, rim, knob, r + 1.5, r + 1.5);
     }
 
+    static readonly Brush guideShade = new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)), guide = new SolidColorBrush(Color.FromRgb(0xFF, 0x3D, 0x8B));
+
+    /// <summary>Lines that show what something is in line with: pink, with a dark edge so they can be seen on any picture.</summary>
+    public static void DrawGuides(DrawingContext dc, IReadOnlyList<Mnemosyne.Core.Guide> guides, CanvasView view)
+    {
+        double thick = Math.Max(1, Math.Round(view.Dpi));
+        foreach (var (brush, more) in new[] { (guideShade, thick), (guide, 0.0) })
+            foreach (var g in guides)
+            {
+                Point a = g.Upright ? view.ToScreen(g.At, g.From) : view.ToScreen(g.From, g.At), b = g.Upright ? view.ToScreen(g.At, g.To) : view.ToScreen(g.To, g.At);
+                double at = Math.Round(g.Upright ? a.X : a.Y) - more, wide = thick + 2 * more;
+                dc.DrawRectangle(brush, null, g.Upright ? new Rect(at, a.Y, wide, Math.Max(0, b.Y - a.Y)) : new Rect(a.X, at, Math.Max(0, b.X - a.X), wide));
+            }
+    }
+
+    /// <summary>Pulls something that is being moved into line, in whole pixels, when it comes close (7 pixels on screen).</summary>
+    /// <param name="straight">Shift is down: it only moves one way, and that stays so.</param>
+    public static (double Dx, double Dy, IReadOnlyList<Mnemosyne.Core.Guide> Guides) Snap(Mnemosyne.Core.Snapping to, Mnemosyne.Core.IntRect box, double dx, double dy, bool straight, CanvasView view)
+    {
+        if (box.IsEmpty || (dx == 0 && dy == 0)) return (dx, dy, []);
+        var (x, y, lines) = to.Find(box.X, box.Y, box.W, box.H, 7 * view.Dpi / view.Zoom);
+        bool across = !straight || dy == 0, down = !straight || dx == 0;
+        return (dx + (across ? Math.Round(x) : 0), dy + (down ? Math.Round(y) : 0), [.. lines.Where(g => g.Upright ? across : down)]);
+    }
+
     /// <summary>The angle of the mouse around a point, in degrees.</summary>
     public static double Angle(double cx, double cy, Pointer p) => Math.Atan2(p.Y - cy, p.X - cx) * 180 / Math.PI;
 

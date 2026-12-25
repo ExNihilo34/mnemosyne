@@ -45,6 +45,12 @@ public sealed partial class MainWindow
             menuItems[id] = m;
             return m;
         }
+        // A plain letter only counts when nothing is being typed, so OnKeyDown looks at it last.
+        static MenuItem Letter(MenuItem m, string key)
+        {
+            m.InputGestureText = key;
+            return m;
+        }
         const Needs img = Needs.Image, sel = Needs.Selection;
 
         var recent = Sub("Open _Recent");
@@ -75,9 +81,9 @@ public sealed partial class MainWindow
             }
         };
 
-        bar.Items.Add(Top("_File", M("_New...", "file.new", "Ctrl+N"), M("_Open...", "file.open", "Ctrl+O"), recent, M("_Place as Layer...", "file.place", "", img), M("Restore _Unsaved Work...", "file.restore", "", Needs.KeptWork), Line(), M("_Save", "file.save", "Ctrl+S", img), M("Save _As...", "file.saveAs", "Ctrl+Shift+S", img), Line(), M("E_xit", "file.exit")));
+        bar.Items.Add(Top("_File", M("_New...", "file.new", "Ctrl+N"), M("_Open...", "file.open", "Ctrl+O"), recent, M("_Place as Layer...", "file.place", "", img), M("Restore _Unsaved Work...", "file.restore", "", Needs.KeptWork), Line(), M("_Save", "file.save", "Ctrl+S", img), M("Save _As...", "file.saveAs", "Ctrl+Shift+S", img), M("Expor_t...", "file.export", "Ctrl+Shift+E", img), Line(), M("E_xit", "file.exit")));
         bar.Items.Add(Top("_Edit", M("_Undo", "edit.undo", "Ctrl+Z", Needs.Undo), M("_Redo", "edit.redo", "Ctrl+Shift+Z", Needs.Redo), M("Undo _History...", "edit.history", "Ctrl+Alt+Z", img), Line(),
-            M("Cu_t", "edit.cut", "Ctrl+X", img), M("_Copy", "edit.copy", "Ctrl+C", img), M("_Paste", "edit.paste", "Ctrl+V"), M("Cl_ear", "edit.clear", "Delete", sel), Line(), M("Free _Transform", "edit.transform", "Ctrl+T", img), Line(),
+            M("Cu_t", "edit.cut", "Ctrl+X", img), M("_Copy", "edit.copy", "Ctrl+C", img), M("_Paste", "edit.paste", "Ctrl+V"), M("_Remove and Fill from Around", "edit.remove", "Shift+Delete", sel), M("Cl_ear", "edit.clear", "Delete", sel), Line(), M("Free _Transform", "edit.transform", "Ctrl+T", img), Line(),
             M("Fill with _Foreground Color", "edit.fillFg", "Alt+Backspace", img), M("Fill with _Background Color", "edit.fillBg", "Ctrl+Backspace", img), Line(), M("Prefere_nces...", "edit.preferences", "Ctrl+,"), M("AI _Settings...", "ai.settings", "Ctrl+K")));
         bar.Items.Add(Top("_Image", M("Li_ght and Color...", "adjust.lightColor", "Ctrl+Shift+A", img),
             Sub("_Adjustments", M("_Levels...", "adjust.levels", "Ctrl+L", img), M("Cur_ves...", "adjust.curves", "Ctrl+M", img), M("_Brightness/Contrast...", "adjust.brightnessContrast", "", img), M("_Hue/Saturation...", "adjust.hueSaturation", "Ctrl+U", img), Line(),
@@ -85,18 +91,20 @@ public sealed partial class MainWindow
             M("Auto _Tone", "image.autoTone", "Ctrl+Shift+L", img), M("Remove _Background...", "image.removeBackground", "", img), Line(), M("_Image Size...", "image.size", "Ctrl+Alt+I", img), M("Canva_s Size...", "image.canvasSize", "Ctrl+Alt+C", img), M("Cro_p", "image.crop", "", img),
             Sub("Image _Rotation", M("_180°", "image.rotate180", "", img), M("_90° Clockwise", "image.rotate90", "", img), M("90° _Counter Clockwise", "image.rotate270", "", img), Line(), M("Flip _Horizontal", "image.flipH", "", img), M("Flip _Vertical", "image.flipV", "", img))));
         bar.Items.Add(Top("_Layer", M("_New Layer", "layer.new", "Ctrl+Shift+N", img), M("_Duplicate Layer", "layer.duplicate", "", img), M("Dele_te Layer", "layer.delete", "", img), M("_Rename Layer...", "layer.rename", "F2", img), Line(),
+            Sub("New Ad_justment Layer", [.. AdjustPanel.Kinds.Select(k => M(k.Menu, "adjust-layer." + k.Command, "", img))]), Line(),
             M("Layer via _Copy", "layer.viaCopy", "Ctrl+J", img), M("Layer via C_ut", "layer.viaCut", "Ctrl+Shift+J", img), Line(),
             M("_Outline and Shadow...", "layer.effects", "", img), M("Remove Outline and Shado_w", "layer.noEffects", "", Needs.Effects), Line(),
             Sub("Layer Mas_k", M("_Add Mask", "mask.add", "", Needs.NoMask), M("Add Mask That _Hides the Selection", "mask.hideSelection", "", Needs.NoMaskSelection), M("_Paint on the Mask", "mask.paint", "", Needs.Mask), Line(),
                 M("Turn Mask _Off", "mask.onOff", "", Needs.Mask), M("_Invert Mask", "mask.invert", "", Needs.Mask), Line(), M("_Erase the Hidden Parts (Apply Mask)", "mask.apply", "", Needs.Mask), M("_Delete Mask", "mask.delete", "", Needs.Mask)),
             Sub("_Arrange", M("Bring to _Front", "layer.top", "Ctrl+Shift+]", img), M("Bring F_orward", "layer.up", "Ctrl+]", img), M("Send _Backward", "layer.down", "Ctrl+[", img), M("Send to Bac_k", "layer.bottom", "Ctrl+Shift+[", img)),
-            M("_Merge Down", "layer.mergeDown", "Ctrl+E", Needs.LayerBelow), M("_Flatten Image", "layer.flatten", "", img)));
-        bar.Items.Add(Top("_Select", M("_All", "select.all", "Ctrl+A", img), M("_Deselect", "select.none", "Ctrl+D", sel), M("_Inverse", "select.inverse", "Ctrl+Shift+I", sel), M("_Subject", "select.subject", "", img), Line(), M("_Feather...", "select.feather", "Shift+F6", sel), M("_Crop to Selection", "select.crop", "", sel)));
+            M("Cl_ip to Layer Below", "layer.clip", "Ctrl+Alt+G", Needs.LayerBelow), M("_Merge Down", "layer.mergeDown", "Ctrl+E", Needs.LayerBelow), M("_Flatten Image", "layer.flatten", "", img)));
+        bar.Items.Add(Top("_Select", M("_All", "select.all", "Ctrl+A", img), M("_Deselect", "select.none", "Ctrl+D", sel), M("_Inverse", "select.inverse", "Ctrl+Shift+I", sel), M("_Subject", "select.subject", "", img), Line(), M("_Edge: Grow, Shrink, Smooth...", "select.edge", "Ctrl+Alt+R", sel), M("_Feather...", "select.feather", "Shift+F6", sel), M("What Is on the _Layer", "select.layer", "", img), M("_Crop to Selection", "select.crop", "", sel)));
         bar.Items.Add(Top("Fil_ter", Sub("_Blur", M("_Gaussian Blur...", "filter.blur", "", img), M("_Motion Blur...", "filter.motionBlur", "", img)), Sub("_Sharpen", M("_Unsharp Mask...", "filter.sharpen", "", img)), Sub("_Noise", M("_Add Noise...", "filter.noise", "", img)),
             Sub("_Pixelate", M("_Mosaic...", "filter.pixelate", "", img)), Sub("St_ylize", M("_Find Edges", "filter.edges", "", img), M("_Emboss", "filter.emboss", "", img))));
         bar.Items.Add(Top("_AI", M("_Ask AI...", "ai.focus", "Ctrl+/"), M("_New AI Chat", "ai.newChat"), M("_Generate Image...", "ai.generate", "", img), Line(), M("AI _Settings...", "ai.settings", "Ctrl+K")));
-        bar.Items.Add(Top("_View", M("Zoom _In", "view.zoomIn", "Ctrl+=", img), M("Zoom _Out", "view.zoomOut", "Ctrl+-", img), M("_Fit on Screen", "view.fit", "Ctrl+0", img), M("_Actual Pixels", "view.actual", "Ctrl+1", img), Line(), M("F_ull Screen", "view.fullScreen", "F11")));
-        bar.Items.Add(Top("_Help", M("_Getting Started", "help.start", "F1"), M("_Keyboard Shortcuts", "help.shortcuts", "Ctrl+F1"), Line(), M("_Report a Problem...", "help.report"), M("Open Settings _Folder", "help.folder"), M(Installer.IsSetupFile ? "_Install Mnemosyne..." : "_Add to Start Menu and Desktop...", "help.install"), Line(), M("View _Licence", "help.licence"), M("_About Mnemosyne", "help.about")));
+        bar.Items.Add(Top("_View", M("Zoom _In", "view.zoomIn", "Ctrl+=", img), M("Zoom _Out", "view.zoomOut", "Ctrl+-", img), M("_Fit on Screen", "view.fit", "Ctrl+0", img), M("_Actual Pixels", "view.actual", "Ctrl+1", img), Line(), Letter(M("Only the _Picture", "view.onlyPicture", "", img), "F"), M("F_ull Screen", "view.fullScreen", "F11"), Line(), Letter(M("_Compare with the Original", "view.compare", "", img), "\\"), M("Selection _Bar", "view.selectionBar"), M("_Rulers", "view.rulers", "Ctrl+R"),
+            Sub("_Guides", M("_New Guide...", "guides.new", "", img), M("Through the _Middle", "guides.middle", "", img), M("_Clear Guides", "guides.clear", "", img))));
+        bar.Items.Add(Top("_Help", M("_Search...", "help.search", "Ctrl+F"), Line(), M("_Getting Started", "help.start", "F1"), M("_Keyboard Shortcuts", "help.shortcuts", "Ctrl+F1"), Line(), M("_Report a Problem...", "help.report"), M("Open Settings _Folder", "help.folder"), M(Installer.IsSetupFile ? "_Install Mnemosyne..." : "_Add to Start Menu and Desktop...", "help.install"), Line(), M("View _Licence", "help.licence"), M("_About Mnemosyne", "help.about")));
         foreach (var (extra, id) in new[] { ("Ctrl+Y", "edit.redo"), ("Ctrl+Shift+=", "view.zoomIn") }) keys[Parse(extra)] = id;
         (keys[(Key.Add, ModifierKeys.Control)], keys[(Key.Subtract, ModifierKeys.Control)]) = ("view.zoomIn", "view.zoomOut");
         (keys[(Key.NumPad0, ModifierKeys.Control)], keys[(Key.NumPad1, ModifierKeys.Control)]) = ("view.fit", "view.actual");
@@ -154,6 +162,7 @@ public sealed partial class MainWindow
             if (needs == Needs.Redo) item.Header = "_Redo" + (Editor.History.RedoLabel is { } r ? " " + r.Replace("_", "__") : "");
         }
         menuItems["mask.onOff"].Header = d?.ActiveLayer is { Mask: not null, MaskOn: false } ? "Turn Mask _On" : "Turn Mask _Off";
+        menuItems["layer.clip"].Header = d?.ActiveLayer.Clipped == true ? "Release from Layer Belo_w" : "Cl_ip to Layer Below";
         menuItems["mask.paint"].Header = d?.MaskActive == true ? "_Paint on the Layer Again" : "_Paint on the Mask";
     }
 
@@ -177,7 +186,11 @@ public sealed partial class MainWindow
         bool empty;
         switch (Keyboard.FocusedElement)
         {
-            case TextBox { IsReadOnly: false } t: empty = t.Text.Length == 0 && System.Windows.Automation.AutomationProperties.GetAutomationId(t) != "typing-box"; break;
+            case TextBox { IsReadOnly: false } t:
+                // The numbers of an adjustment are already on the picture, so there Ctrl+Z means the picture too.
+                string id = System.Windows.Automation.AutomationProperties.GetAutomationId(t);
+                empty = id.StartsWith("adjust-", StringComparison.Ordinal) || t.Text.Length == 0 && id != "typing-box";
+                break;
             case TextBox: return m == ModifierKeys.None || (m == ModifierKeys.Control && key is Key.C or Key.A);
             case PasswordBox: empty = false; break;
             default: return false;
@@ -235,6 +248,8 @@ public sealed partial class MainWindow
         else if (m != ModifierKeys.None) return;
         else if (key == Key.X) Palette.Swap();
         else if (key == Key.D) Palette.Reset();
+        else if (key == Key.F && !View.Dragging) Do("view.onlyPicture");
+        else if (IsCompareKey(key)) Compare(true);
         else if (tools.FirstOrDefault(t => t.Key == key) is { } tool)
         {
             if (!View.Dragging) SelectTool(tool.Id);
@@ -247,7 +262,23 @@ public sealed partial class MainWindow
     bool Escape()
     {
         if (View.CancelDrag()) return true;
+        if (View.Lines.Dragging) // out of a ruler
+        {
+            System.Windows.Input.Mouse.Capture(null);
+            Status("Ready");
+            return true;
+        }
         if (Editor.Doc is not null && ActiveTool.KeyDown(Key.Escape, ModifierKeys.None)) return true;
+        if (View.Instead is not null)
+        {
+            Compare(false);
+            return true;
+        }
+        if (alone)
+        {
+            OnlyPicture();
+            return true;
+        }
         if (fullScreen is not null)
         {
             ToggleFullScreen();
@@ -261,6 +292,11 @@ public sealed partial class MainWindow
         if (e.Key == Key.Space && View.SpaceHeld)
         {
             View.SpaceHeld = false;
+            e.Handled = true;
+        }
+        if (IsCompareKey(e.Key) && View.Instead is not null)
+        {
+            Compare(false);
             e.Handled = true;
         }
         // Alt+click and Alt+wheel are for the tools, so letting go of Alt must not open the menu.
@@ -285,6 +321,7 @@ public sealed partial class MainWindow
             return;
         }
         if (!id.StartsWith("view.", StringComparison.Ordinal) && !id.StartsWith("help.", StringComparison.Ordinal)) FinishWork();
+        Used(id);
         actions[id]();
     }
 
@@ -299,13 +336,14 @@ public sealed partial class MainWindow
     {
         Action Cmd(string command, params (string Key, JsonNode? Value)[] args) => () => _ = Run(command, J([.. args.Select(a => (a.Key, a.Value?.DeepClone()))]));
         NumberField Slide(string id, string label, double min, double max, double value, double step = 1) => new(id, label, min, max, value, step, Slide: true);
-        return new Dictionary<string, Action>
+        var all = new Dictionary<string, Action>
         {
             ["file.new"] = NewDialog,
             ["file.open"] = () => _ = OpenDialog(),
             ["file.place"] = () => _ = OpenDialog(asLayer: true),
             ["file.save"] = () => _ = Save(),
             ["file.saveAs"] = () => _ = Save(askWhere: true),
+            ["file.export"] = () => _ = Export(),
             ["file.restore"] = RestoreWork,
             ["file.exit"] = Close,
 
@@ -325,6 +363,7 @@ public sealed partial class MainWindow
                 if (Editor.Doc!.Selection is null) Status("Select an area first (or use Layer > Delete Layer to remove the whole layer).");
                 else _ = Run("clear_layer");
             },
+            ["edit.remove"] = Cmd("remove_selected"),
             ["edit.fillFg"] = () => _ = Run("fill_layer", J(("color", Palette.Foreground))),
             ["edit.fillBg"] = () => _ = Run("fill_layer", J(("color", Palette.Background))),
             ["edit.preferences"] = Preferences,
@@ -387,6 +426,10 @@ public sealed partial class MainWindow
             ["layer.down"] = Cmd("move_layer_in_stack", ("direction", "down")),
             ["layer.top"] = Cmd("move_layer_in_stack", ("direction", "top")),
             ["layer.bottom"] = Cmd("move_layer_in_stack", ("direction", "bottom")),
+            ["layer.clip"] = () =>
+            {
+                if (Ready()) _ = Run("set_layer_clipping", J(("layer_id", Editor.Doc!.ActiveLayer.Id), ("clipped", !Editor.Doc.ActiveLayer.Clipped)));
+            },
             ["layer.mergeDown"] = Cmd("merge_down"),
             ["layer.flatten"] = Cmd("flatten_image"),
 
@@ -403,6 +446,8 @@ public sealed partial class MainWindow
                 if (Editor.Doc!.Selection is null) Status("Select something first.");
                 else if (new Form(this, "Feather Selection", [new NumberField("radius", "Feather radius (px)", 0.5, 500, 5)]).Ask() is { } v) _ = Run("feather_selection", v);
             },
+            ["select.edge"] = SelectionEdgeWindow,
+            ["select.layer"] = Cmd("select_layer_pixels"),
             ["select.crop"] = Cmd("crop_to_selection"),
 
             ["filter.blur"] = () => Adjustment("Gaussian Blur", "filter_gaussian_blur", [Slide("radius", "Radius (px)", 0.5, 100, 4, 0.5)]),
@@ -413,12 +458,23 @@ public sealed partial class MainWindow
             ["filter.edges"] = Cmd("filter_find_edges"),
             ["filter.emboss"] = Cmd("filter_emboss"),
 
-            ["ai.focus"] = () => aiPanel.FocusInput(),
-            ["ai.newChat"] = () => aiPanel.NewChat(),
+            ["ai.focus"] = () =>
+            {
+                ShowSide("ai");
+                aiPanel.FocusInput();
+            },
+            ["ai.newChat"] = () =>
+            {
+                ShowSide("ai");
+                aiPanel.NewChat();
+            },
             ["ai.generate"] = Generate,
             ["ai.settings"] = () =>
             {
-                if (AiSettings.Show(this, store, local, pictures, on => SetConnector(on), () => connector.Running)) aiPanel.ShowReadiness();
+                bool before = AiIsSetUp;
+                if (!AiSettings.Show(this, store, local, pictures, on => SetConnector(on), () => connector.Running)) return;
+                aiPanel.ShowReadiness();
+                if (!before && AiIsSetUp) ShowSide("ai"); // ready to be asked
             },
 
             ["view.zoomIn"] = () => View.ZoomIn(),
@@ -426,8 +482,19 @@ public sealed partial class MainWindow
             ["view.fit"] = () => View.Fit(),
             ["view.actual"] = () => View.ActualPixels(),
             ["view.fullScreen"] = ToggleFullScreen,
+            ["view.onlyPicture"] = OnlyPicture,
+            ["view.selectionBar"] = ToggleSelectionBar,
+            ["view.rulers"] = ToggleRulers,
+            ["guides.new"] = NewGuide,
+            ["guides.middle"] = () =>
+            {
+                if (Ready()) _ = AddGuides(new RulerLine(true, Editor.Doc!.Width / 2), new RulerLine(false, Editor.Doc!.Height / 2));
+            },
+            ["guides.clear"] = Cmd("set_guides", ("vertical", new JsonArray()), ("horizontal", new JsonArray())),
+            ["view.compare"] = () => Compare(View.Instead is null),
 
             ["help.start"] = () => Info.GettingStarted(this),
+            ["help.search"] = Search,
             ["help.shortcuts"] = () => Info.Shortcuts(this),
             ["help.report"] = () => AiSettings.OpenLink("https://github.com/ExNihilo34/mnemosyne/issues"),
             ["help.folder"] = () => Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { store.Folder } })?.Dispose(),
@@ -439,6 +506,8 @@ public sealed partial class MainWindow
                         $"A free, AI-first desktop image editor.\n\nFree and open source under the MIT licence: anyone may use, change and share it.\n\n{RuntimeInformation.FrameworkDescription}, SkiaSharp {typeof(SkiaSharp.SKCanvas).Assembly.GetName().Version!.ToString(3)}", "View Licence", "OK") == 0) Licence();
             },
         };
+        foreach (var k in AdjustPanel.Kinds) all["adjust-layer." + k.Command] = () => _ = adjustPanel.Add(k);
+        return all;
     }
 
     void Licence()
@@ -516,11 +585,14 @@ public sealed partial class MainWindow
             fullScreen = null;
             WindowState = WindowState.Normal;
             WindowStyle = before.Style;
+            ShowChrome(true);
             WindowState = before.State;
+            Status("Back in the window. F11 fills the screen again.");
             return;
         }
         fullScreen = (WindowState, WindowStyle);
         WindowState = WindowState.Normal; // otherwise the taskbar stays in front
+        ShowChrome(false);
         WindowStyle = WindowStyle.None;
         WindowState = WindowState.Maximized;
         Status("Full screen. Press F11 or Esc to go back.");
@@ -533,6 +605,11 @@ public sealed partial class MainWindow
     {
         if (!Ready()) return;
         var layer = Editor.Doc!.ActiveLayer;
+        if (layer.Adjustment is not null)
+        {
+            Status($"\"{layer.Name}\" is an adjustment layer. Change it in the Adjust panel, or click a layer with a picture first.", problem: true);
+            return;
+        }
         if (!layer.Visible)
         {
             Status("The active layer is hidden. Show it (click its eye) first.", problem: true);
@@ -676,7 +753,7 @@ public sealed partial class MainWindow
         [
             new CustomField("points", form =>
             {
-                curve.Changed += () => form.Changed("points");
+                curve.Changed += () => form.Tell("points");
                 return Ui.Column(curve, help);
             }, () => curve.Points, curve.Reset), channel,
         ]);
@@ -726,19 +803,33 @@ public sealed partial class MainWindow
         if (await Run("generate_image", r) is not null) Status("Generated a new layer.");
     }
 
+    /// <summary>Mnemosyne opens again by itself after closing, with the new colors.</summary>
+    public bool StartAgain { get; private set; }
+
     void Preferences()
     {
         var s = store.Current;
         string minutes = new[] { 0, 1, 2, 5, 10 }.Contains(s.AutosaveMinutes) ? s.AutosaveMinutes.ToString() : "5";
         var r = new Form(this, "Preferences",
         [
+            new ChoiceField("look", "Colors", s.Look, ("night", "Night (dark)"), ("day", "Day (light)"), ("windows", "The same as Windows")),
+            new ChoiceField("size", "Size of text and buttons", s.Size.ToString(), ("100", "Normal"), ("115", "A little bigger"), ("130", "Bigger"), ("150", "Biggest")),
             new NumberField("steps", "Undo steps to remember (10 to 1000)", 10, 1000, s.UndoSteps), new NumberField("memory", "Memory Undo may use, in MB (128 to 8192)", 128, 8192, s.UndoMemoryMB, 128),
             new ChoiceField("minutes", "Keep a recovery copy of unsaved work", minutes, ("1", "Every minute"), ("2", "Every 2 minutes"), ("5", "Every 5 minutes"), ("10", "Every 10 minutes"), ("0", "Never (not recommended)")),
         ], "Save").Ask();
         if (r is null) return;
-        bool ok = store.Update(x => x with { UndoSteps = Whole(r, "steps"), UndoMemoryMB = Whole(r, "memory"), AutosaveMinutes = int.Parse(r["minutes"]!.GetValue<string>()) });
+        bool ok = store.Update(x => x with { UndoSteps = Whole(r, "steps"), UndoMemoryMB = Whole(r, "memory"), AutosaveMinutes = int.Parse(r["minutes"]!.GetValue<string>()), Look = r["look"]!.GetValue<string>(), Size = int.Parse(r["size"]!.GetValue<string>()) });
         ApplyPreferences();
-        if (ok) Status("Preferences saved");
-        else Status(store.Problem ?? "The preferences could not be saved.", problem: true);
+        if (!ok)
+        {
+            Status(store.Problem ?? "The preferences could not be saved.", problem: true);
+            return;
+        }
+        Status("Preferences saved");
+        if (store.Current.Look == s.Look) return;
+        Status("Preferences saved. The new colors show the next time Mnemosyne starts.");
+        if (Ask.Show(this, "New colors", "Start Mnemosyne again now to see the new colors?", Editor.Doc is { Dirty: true } ? "It first asks what to do with your unsaved work." : null, "Later", "Start again") != 1) return;
+        StartAgain = true;
+        Close();
     }
 }

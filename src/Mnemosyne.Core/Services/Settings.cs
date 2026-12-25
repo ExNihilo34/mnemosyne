@@ -26,8 +26,19 @@ public sealed record AppSettings
     public WindowPlace? WindowBounds { get; init; }
     public double PanelWidth { get; init; } = 300;
     /// <summary>How much of the height below the colors the Layers panel gets; the AI Assistant gets the rest.</summary>
-    public double LayersShare { get; init; } = 0.55;
+    public double LayersShare { get; init; } = 0.45;
+    public string Look { get; init; } = "night"; // or "day", or "windows" to follow Windows
+    /// <summary>How big text and buttons are, in percent.</summary>
+    public int Size { get; init; } = 100;
+    /// <summary>Whether a bar with the next steps comes up when something is selected.</summary>
+    public bool SelectionBar { get; init; } = true;
+    /// <summary>Whether there are rulers around the picture.</summary>
+    public bool Rulers { get; init; }
+    public string ExportKind { get; init; } = "jpeg"; // or "png" or "webp"
+    public int ExportQuality { get; init; } = 85;
     public string? ApiKeyEncrypted { get; init; }
+
+    public static readonly int[] Sizes = [100, 115, 130, 150];
 
     /// <summary>Puts numbers back in their allowed range and replaces anything missing.</summary>
     public AppSettings Tidy() => this with
@@ -38,12 +49,16 @@ public sealed record AppSettings
         LocalBaseUrl = string.IsNullOrWhiteSpace(LocalBaseUrl) ? "http://localhost:11434/v1" : LocalBaseUrl,
         LocalModel = LocalModel ?? "",
         ImageGenUrl = string.IsNullOrWhiteSpace(ImageGenUrl) ? "http://127.0.0.1:7860" : ImageGenUrl,
+        Look = Look is "day" or "windows" ? Look : "night",
+        Size = Sizes.MinBy(s => Math.Abs((long)s - Size)),
+        ExportKind = ExportKind is "png" or "webp" ? ExportKind : "jpeg",
+        ExportQuality = Math.Clamp(ExportQuality, 1, 100),
         UndoSteps = Math.Clamp(UndoSteps, 10, 1000),
         UndoMemoryMB = Math.Clamp(UndoMemoryMB, 128, 8192),
         AutosaveMinutes = Math.Clamp(AutosaveMinutes, 0, 30),
         RecentFiles = RecentFiles?.Where(f => !string.IsNullOrWhiteSpace(f)).Take(10).ToArray() ?? [],
         PanelWidth = double.IsFinite(PanelWidth) ? Math.Clamp(PanelWidth, 260, 620) : 300,
-        LayersShare = double.IsFinite(LayersShare) ? Math.Clamp(LayersShare, 0.15, 0.85) : 0.55,
+        LayersShare = double.IsFinite(LayersShare) ? Math.Clamp(LayersShare, 0.15, 0.85) : 0.45,
     };
 }
 

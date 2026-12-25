@@ -70,6 +70,70 @@ public class HealingTests
     }
 
     [Fact]
+    public void A_big_thing_goes_and_the_coast_line_goes_on_behind_it()
+    {
+        // Sand below, sea above, each with its own grain, and a post in front of the line between them.
+        var random = new Random(4);
+        var clean = new Raster(480, 320);
+        var px = new PixelBuffer(480, 320);
+        for (int y = 0; y < 320; y++)
+            for (int x = 0; x < 480; x++)
+            {
+                bool sand = y >= 160;
+                int grain = random.Next(-18, 19), o = (y * 480 + x) * 4;
+                (px.Data[o], px.Data[o + 1], px.Data[o + 2], px.Data[o + 3]) = sand ? ((byte)(120 + grain), (byte)(165 + grain), (byte)(195 + grain), (byte)255) : ((byte)(130 + grain / 3), (byte)(95 + grain / 3), (byte)(30 + grain / 3), (byte)255);
+            }
+        px.Write(clean, clean.Bounds(), 0, 0);
+        var ed = new Editor();
+        ed.Open(new ImageDocument(480, 320, "x", [new Layer("Beach", clean.Clone())], 0));
+        ed.Run("draw_rectangle", """{"x":200,"y":70,"width":70,"height":180,"fill":"red"}""");
+        var before = ed.Doc!.ActiveLayer.Pixels.Clone();
+        ed.Run("select_rectangle", """{"x":200,"y":70,"width":70,"height":180}""");
+        ed.Run("remove_selected");
+        var after = ed.Doc.ActiveLayer.Pixels;
+        int wrong = 0;
+        for (int y = 70; y < 250; y++)
+            for (int x = 200; x < 270; x++)
+            {
+                var p = after.Pixel(x, y);
+                Assert.False(p.R > 230 && p.G < 60, $"red is left at {x}, {y}");
+                if (p.R > 110 != y >= 160) wrong++;
+            }
+        Assert.True(wrong < 70 * 180 / 50, $"{wrong} pixels are sea instead of sand or the other way around");
+        for (int y = 0; y < 320; y++)
+            for (int x = 0; x < 480; x++)
+                if (x < 197 || x >= 273 || y < 67 || y >= 253) Assert.Equal(before.Pixel(x, y), after.Pixel(x, y));
+        ed.Undo();
+        Assert.Equal(before.Data, ed.Doc.ActiveLayer.Pixels.Data);
+    }
+
+    [Fact]
+    public void Removing_says_what_is_wrong()
+    {
+        var ed = Support.NewPicture(100, 80, "white");
+        string Error() => Assert.Throws<CommandException>(() => ed.Run("remove_selected")).Message;
+        Assert.Contains("select what should disappear", Error());
+        ed.Run("select_all");
+        Assert.Contains("Select less", Error());
+        ed.Run("add_text_layer", """{"text":"Hi","x":5,"y":5}""");
+        Assert.Contains("words", Error());
+        Assert.NotNull(ed.Doc!.ActiveLayer.Text);
+    }
+
+    [Fact]
+    public void A_shape_grows_the_same_on_all_sides()
+    {
+        var m = new Mask(20, 15);
+        m.Data[7 * 20 + 10] = 1;
+        m.Data[0] = 255;
+        var big = Selection.Grow(m, 3);
+        for (int y = 0; y < 15; y++)
+            for (int x = 0; x < 20; x++)
+                Assert.Equal(Math.Abs(x - 10) <= 3 && Math.Abs(y - 7) <= 3 || x <= 3 && y <= 3 ? 255 : 0, big.Data[y * 20 + x]);
+        Assert.Equal(new byte[] { 255, 0 }, Selection.Grow(m, 0).Data[..2]);
+    }
+
+    [Fact]
     public void Only_the_selected_part_changes()
     {
         var ed = Support.NewPicture(300, 200, "white");

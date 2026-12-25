@@ -77,6 +77,44 @@ public sealed class FileTests : IDisposable
     }
 
     [UiFact]
+    public void Saving_as_a_photoshop_file()
+    {
+        string file = Path.Combine(folder, "work.psd"), project = Path.Combine(folder, "work.mnem"), foreign = Path.Combine(folder, "theirs.psd");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "photoshop", "layers-8bit.psd"), foreign);
+        var before = File.ReadAllBytes(foreign);
+        using var app = new Driver(size: (1366, 768));
+        app.NewImage(300, 200);
+        app.Click("layer-add");
+        app.Press("Alt+Backspace");
+        app.Press("Ctrl+Shift+S");
+        app.FileDialog(file);
+        app.WaitStatus("Saved work.psd");
+        Assert.False(app.Has("notice-next"), "nothing is lost, so there is nothing to say");
+        // Words can't be taken along as words. It says so, and offers a project.
+        app.Press("T");
+        app.ClickImage(40, 60);
+        app.Type("Hello");
+        app.Press("Ctrl+Enter");
+        app.Press("Ctrl+S");
+        app.WaitStatus("Now part of the picture there: words");
+        app.Shot("saved-as-photoshop");
+        app.Click("notice-next");
+        app.FileDialog(project);
+        app.WaitStatus("Saved work.mnem");
+        Assert.False(app.Has("notice-next"));
+        // Never over a Photoshop file that some other program made.
+        app.Press("Ctrl+Shift+S");
+        app.FileDialog(foreign);
+        app.ReplaceFile();
+        app.WaitStatus("made by another program");
+        Assert.Equal(before, File.ReadAllBytes(foreign));
+        // Opened again it has its layers.
+        app.Press("Ctrl+O");
+        app.FileDialog(file);
+        app.WaitStatus("Opened work.psd (300 x 200, 3 layers)");
+    }
+
+    [UiFact]
     public void Save_close_and_open_again()
     {
         string data = Path.Combine(folder, "data"), project = Path.Combine(folder, "My picture.mnem"), jpeg = Path.Combine(folder, "for sharing.jpg");
@@ -121,6 +159,9 @@ public sealed class FileTests : IDisposable
         }
         using (var app = new Driver(data))
         {
+            Driver.Wait(() => app.Find("recent-0").Current.ItemStatus == "With picture", "the small picture of the photo on the first screen");
+            Driver.Wait(() => app.Find("recent-1").Current is { ItemStatus: "With picture", Name: "My picture.mnem" }, "the small picture of the project");
+            Thread.Sleep(300); // it fades in
             app.Shot("welcome-recent");
             app.Click("recent-0");
             app.WaitStatus("Opened for sharing.jpg");

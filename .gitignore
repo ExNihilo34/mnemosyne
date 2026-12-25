@@ -30,3 +30,7 @@ Thumbs.db
 *.pfx
 secrets/
 config.local.*
+
+# Notes and finished versions that stay on this computer
+.local/
+releases/

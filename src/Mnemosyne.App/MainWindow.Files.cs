@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -17,9 +19,11 @@ public sealed partial class MainWindow
     readonly Recovery recovery;
     readonly DispatcherTimer autosave;
     readonly FrameworkElement welcome;
-    StackPanel recentList = null!, recentBox = null!;
+    WrapPanel recentList = null!;
+    StackPanel recentBox = null!;
     Border recoveryCard = null!;
     TextBlock recoveryText = null!;
+    readonly Border recoveryPicture = new() { Width = 116, Height = 78, CornerRadius = new CornerRadius(7), Margin = new Thickness(0, 0, 15, 0), Visibility = Visibility.Collapsed };
     string? fileWork; // what is happening to a file right now
     bool recoveryOnDisk, autosaving, closeNow;
     IReadOnlyList<KeptWork> kept = [];
@@ -30,7 +34,7 @@ public sealed partial class MainWindow
 
     FrameworkElement MakeWelcome()
     {
-        var icon = new Image { Source = new BitmapImage(new Uri("pack://application:,,,/Assets/icon.png")), Width = 84, Height = 84, HorizontalAlignment = HorizontalAlignment.Center };
+        var icon = new Image { Source = new BitmapImage(new Uri("pack://application:,,,/Assets/icon.png")), Width = 72, Height = 72, HorizontalAlignment = HorizontalAlignment.Center };
         RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
         TextBlock Middle(TextBlock t)
         {
@@ -38,36 +42,126 @@ public sealed partial class MainWindow
             t.TextAlignment = TextAlignment.Center;
             return t;
         }
-        var create = new Button { Content = "New image", Style = Ui.Style("Primary"), MinWidth = 124, MinHeight = 34, FontSize = 13 }.Named("welcome-new").On(() => Do("file.new"));
-        var open = new Button { Content = "Open image", MinWidth = 124, MinHeight = 34, FontSize = 13 }.Named("welcome-open").On(() => Do("file.open"));
-        var both = Ui.Line(create, open.Margin(10)).Margin(0, 20, 0, 14);
+        Button Big(string id, string words, Geometry sign, string style, string command)
+        {
+            var b = new Button { Style = Ui.Style(style), MinWidth = 148, MinHeight = 40, FontSize = 13 }.Named(id, words).On(() => Do(command));
+            b.Content = Ui.Line(Icons.Draw(sign, 16), Ui.Words(words).Margin(8, 0, 2));
+            return b;
+        }
+        var both = Ui.Line(Big("welcome-new", "New image", Icons.Plus, "Primary", "file.new"), Big("welcome-open", "Open image", Icons.Folder, "Btn", "file.open").Margin(10)).Margin(0, 20, 0, 14);
         both.HorizontalAlignment = HorizontalAlignment.Center;
+        var title = Middle(Ui.Words("Mnemosyne", size: 34, bold: true)).Margin(0, 8);
+        title.FontFamily = Ui.Font("Titles");
 
         recoveryText = Ui.Words("").Named("recovery-text");
         recoveryCard = new Border
         {
-            BorderBrush = Ui.Brush("Gold"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 11, 14, 13), Margin = new Thickness(0, 14, 0, 0), Visibility = Visibility.Collapsed, Background = Ui.Brush("Bar"),
-            Child = Ui.Column(recoveryText, Ui.Line(new Button { Content = "Restore it", Style = Ui.Style("Primary") }.Named("recovery-restore").On(RestoreWork), new Button { Content = "Discard" }.Named("recovery-discard").On(DiscardWork).Margin(8)).Margin(0, 10)),
+            BorderBrush = Ui.Brush("Gold"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 13, 16, 15), Margin = new Thickness(0, 14, 0, 0), Visibility = Visibility.Collapsed, Background = Ui.Brush("Panel"),
+            Child = Ui.Table("Auto *", "Auto", recoveryPicture.At(), Ui.Column(recoveryText, Ui.Line(new Button { Content = "Restore it", Style = Ui.Style("Primary") }.Named("recovery-restore").On(RestoreWork), new Button { Content = "Discard" }.Named("recovery-discard").On(DiscardWork).Margin(8)).Margin(0, 10)).At(0, 1)),
         };
-        recentList = new StackPanel();
-        recentBox = Ui.Column(Ui.Words("RECENT", "PanelTitle").Margin(8, 0, 0, 4), recentList).Margin(0, 20);
-        var page = Ui.Column(icon, Middle(Ui.Words("Mnemosyne", size: 30)).Margin(0, 10), Middle(Ui.Words($"Version {Version}", "Help")).Named("version"), both,
-            Middle(Ui.Words("You can also drop a picture here. Then ask the AI Assistant on the right to draw something.", "Help")), recoveryCard, recentBox);
-        page.Width = 400;
+        recentList = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+        recentBox = Ui.Column(Middle(Ui.Words("Recent", "PanelTitle")).Margin(0, 0, 0, 8), recentList).Margin(0, 22);
+        var page = Ui.Column(icon, title, Middle(Ui.Words($"Version {Version}", "Help")).Named("version"), both,
+            Middle(Ui.Words("You can also drop a picture here. New to this? Press F1 for a short guide.", "Help")), recoveryCard, recentBox);
+        page.Width = 3 * CardWidth;
         page.VerticalAlignment = VerticalAlignment.Center;
         page.Margin = new Thickness(0, 24, 0, 24);
-        return new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Ui.Brush("Workspace"), Focusable = false }.Named("welcome");
+        // Two faint lights in the colors of the icon.
+        static Border Glow(byte r, byte g, byte b, double x, double y) => new()
+        {
+            IsHitTestVisible = false,
+            Background = new RadialGradientBrush { GradientOrigin = new Point(x, y), Center = new Point(x, y), RadiusX = 0.5, RadiusY = 0.62, GradientStops = { new(Color.FromArgb(40, r, g, b), 0), new(Color.FromArgb(15, r, g, b), 0.5), new(Color.FromArgb(0, r, g, b), 1) } },
+        };
+        var lights = new Grid { Children = { Glow(74, 100, 238, 0.3, 0.22), Glow(240, 120, 138, 0.74, 0.36) } };
+        return new Grid { Background = Ui.Brush("Workspace"), Children = { lights, new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } } }.Named("welcome");
     }
+
+    const double CardWidth = 186;
+
+    /// <summary>A small picture of a file, made in the background. Null when it can't be read.</summary>
+    static BitmapSource? SmallPicture(string path)
+    {
+        if (ProjectFile.Is(path)) return ProjectFile.ReadCover(path) is { } cover ? PictureClipboard.ToBitmap(cover) : null;
+        try
+        {
+            using var s = new MemoryStream(File.ReadAllBytes(path)); // the file itself is free again at once
+            var frame = BitmapFrame.Create(s, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);
+            int wide = frame.PixelWidth, turned = 1;
+            try
+            {
+                if (frame.Metadata is BitmapMetadata m && m.GetQuery("/app1/ifd/{ushort=274}") is ushort way) turned = way; // phones save photos on their side
+            }
+            catch (Exception e) when (e is NotSupportedException or InvalidOperationException or ArgumentException) { } // this kind of file can't say so
+            s.Position = 0;
+            var small = new BitmapImage();
+            small.BeginInit();
+            (small.CacheOption, small.CreateOptions, small.StreamSource) = (BitmapCacheOption.OnLoad, BitmapCreateOptions.IgnoreColorProfile, s);
+            if (wide > 360) small.DecodePixelWidth = 360;
+            small.Rotation = turned switch { 3 => Rotation.Rotate180, 6 => Rotation.Rotate90, 8 => Rotation.Rotate270, _ => Rotation.Rotate0 };
+            small.EndInit();
+            small.Freeze();
+            return small;
+        }
+        catch (Exception)
+        {
+            return null; // whatever is wrong with the file, the card then shows a sign instead of a picture
+        }
+    }
+
+    /// <summary>Fills a box with a picture. Behind a see-through one comes the checkerboard, so dark words on it can be read.</summary>
+    static void ShowIn(Border box, BitmapSource small)
+    {
+        box.Background = Ui.Checker;
+        box.Child = new Border { CornerRadius = box.CornerRadius, Background = new ImageBrush(small) { Stretch = Stretch.UniformToFill } };
+    }
+
+    /// <summary>How long ago, in the words people use.</summary>
+    static string Ago(DateTime t, DateTime now) => (now - t) switch
+    {
+        { TotalMinutes: < 2 } => "Just now",
+        { TotalMinutes: < 60 } d => $"{d.TotalMinutes:0} min ago",
+        _ when t.Date == now.Date => t.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture),
+        _ when t.Date == now.Date.AddDays(-1) => "Yesterday",
+        _ when t.Year == now.Year => t.ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture),
+        _ => t.ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture),
+    };
 
     void ShowRecent()
     {
         recentList.Children.Clear();
         foreach (string path in store.RecentFiles.Take(6))
         {
-            var words = new StackPanel();
-            words.Children.Add(new TextBlock { Text = Path.GetFileName(path), TextTrimming = TextTrimming.CharacterEllipsis });
-            words.Children.Add(new TextBlock { Text = Path.GetDirectoryName(path), TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.Brush("Dim"), FontSize = 11 });
-            recentList.Children.Add(new Button { Style = Ui.Style("RowBtn"), HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = words, ToolTip = path }.Named("recent-" + recentList.Children.Count, Path.GetFileName(path)).On(async () => await OpenPath(path)));
+            bool project = ProjectFile.Is(path);
+            FrameworkElement sign = project ? new Image { Source = new BitmapImage(new Uri("pack://application:,,,/Assets/icon.png")), Width = 36, Height = 36, Opacity = 0.85 } : Icons.Paint(Icons.Picture, "Off", 30);
+            RenderOptions.SetBitmapScalingMode(sign, BitmapScalingMode.HighQuality);
+            var picture = new Border { Height = 92, CornerRadius = new CornerRadius(5), Background = Ui.Brush("Input"), Child = sign };
+            var where = new TextBlock { Text = Path.GetFileName(Path.GetDirectoryName(path)), TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.Brush("Dim"), FontSize = 11, Margin = new Thickness(4, 1, 4, 2) };
+            var words = Ui.Column(picture, new TextBlock { Text = Path.GetFileName(path), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 7, 4, 0) }, where);
+            var card = new Button { Style = Ui.Style("CardBtn"), Width = CardWidth - 12, Margin = new Thickness(6), Content = words, ToolTip = path }.Named("recent-" + recentList.Children.Count, Path.GetFileName(path)).On(async () => await OpenPath(path));
+            recentList.Children.Add(card);
+            // Not with "await": at the start this runs before the window's own loop, and the rest would then run on another thread.
+            Task.Run(() =>
+            {
+                // Looking for a file on a disk that is not there can take long, so that waits here too.
+                DateTime? changed = File.Exists(path) ? File.GetLastWriteTime(path) : null;
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (changed is { } t) where.Text = $"{Ago(t, DateTime.Now)} · {where.Text}";
+                    else
+                    {
+                        where.Text = "Moved or deleted";
+                        picture.Opacity = 0.45;
+                    }
+                });
+                if (changed is not null && SmallPicture(path) is { } small) Dispatcher.BeginInvoke(() => Fill(small));
+            });
+
+            void Fill(BitmapSource small)
+            {
+                ShowIn(picture, small);
+                AutomationProperties.SetItemStatus(card, "With picture");
+                Motion.FadeIn(picture);
+            }
         }
         recentBox.Visibility = recentList.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -192,6 +286,7 @@ public sealed partial class MainWindow
 
     void Open(ImageDocument doc)
     {
+        notice.Hide();
         typeTool.Close(keep: false);
         (autosavedAt, autosavedDoc) = (-1, null);
         Editor.Open(doc);
@@ -235,7 +330,7 @@ public sealed partial class MainWindow
             // Saved as a PNG or JPEG since the last change: then only the separate layers would be lost.
             bool onlyLayers = d.Combined is { } c && c.Changes == d.Changes && d.HasLayers;
             int a = onlyLayers
-                ? Ask.Show(this, title, $"The layers of \"{d.Name}\" are not saved.", $"\"{d.Combined!.Value.Name}\" is saved, with everything combined into one picture. To change words or layers later, save the project too.", "Cancel", "Only the picture", "Save project")
+                ? Ask.Show(this, title, $"The layers of \"{d.Name}\" are not saved.", KindOf(d.Combined!.Value.Name) == "psd" ? $"\"{d.Combined.Value.Name}\" is saved, but not everything can be changed again there. To change all of it later, save the project too." : $"\"{d.Combined.Value.Name}\" is saved, with everything combined into one picture. To change words or layers later, save the project too.", "Cancel", "Only the picture", "Save project")
                 : Ask.Show(this, title, $"\"{d.Name}\" has unsaved changes.", question, "Cancel", "Don't save", "Save");
             if (a == 1) return true;
             if (a != 2 || !await Save(askWhere: onlyLayers && !ProjectFile.Is(d.Path), asProject: onlyLayers)) return false;
@@ -284,13 +379,13 @@ public sealed partial class MainWindow
 
     // ---------- saving ----------
 
-    static string? KindOf(string path) => Path.GetExtension(path).ToLowerInvariant() switch { ".mnem" => "mnem", ".png" => "png", ".jpg" or ".jpeg" => "jpeg", ".webp" => "webp", _ => null };
+    static string? KindOf(string path) => Path.GetExtension(path).ToLowerInvariant() switch { ".mnem" => "mnem", ".png" => "png", ".jpg" or ".jpeg" => "jpeg", ".webp" => "webp", ".psd" => "psd", _ => null };
 
     /// <summary>A copy that can be written in the background while you keep working.</summary>
     static ImageDocument Snapshot(ImageDocument d)
     {
         var layers = d.Layers.Select(l => l.Copy()).ToList();
-        return new ImageDocument(d.Width, d.Height, d.Name, layers, d.IndexOf(d.ActiveLayer.Id));
+        return new ImageDocument(d.Width, d.Height, d.Name, layers, d.IndexOf(d.ActiveLayer.Id)) { Lines = d.Lines };
     }
 
     static byte[] Encode(ImageDocument d, string kind) => kind switch
@@ -316,15 +411,15 @@ public sealed partial class MainWindow
             var dialog = new SaveFileDialog
             {
                 Title = asProject ? "Save Project" : "Save As", FileName = Path.GetFileNameWithoutExtension(d.Name), AddExtension = true, OverwritePrompt = true,
-                Filter = "Mnemosyne project (keeps layers)|*.mnem|PNG image|*.png|JPEG image|*.jpg;*.jpeg|WebP image|*.webp",
-                FilterIndex = kindNow switch { "mnem" => 1, "png" => 2, "jpeg" => 3, _ => 4 }, DefaultExt = kindNow == "jpeg" ? "jpg" : kindNow,
+                Filter = "Mnemosyne project (keeps everything)|*.mnem|PNG image|*.png|JPEG image|*.jpg;*.jpeg|WebP image|*.webp|Photoshop file (keeps layers)|*.psd",
+                FilterIndex = kindNow switch { "mnem" => 1, "png" => 2, "jpeg" => 3, "psd" => 5, _ => 4 }, DefaultExt = kindNow == "jpeg" ? "jpg" : kindNow,
             };
             if (target is not null) dialog.InitialDirectory = Path.GetDirectoryName(target);
             if (dialog.ShowDialog(this) != true) return false;
             target = dialog.FileName;
             if (KindOf(target) is null)
             {
-                Status("Not saved: Mnemosyne can save as .mnem, .png, .jpg or .webp. Choose one of those kinds.", problem: true);
+                Status("Not saved: Mnemosyne can save as .mnem, .png, .jpg, .webp or .psd. Choose one of those kinds.", problem: true);
                 return false;
             }
         }
@@ -332,11 +427,24 @@ public sealed partial class MainWindow
         int changes = d.Changes;
         Status($"Saving {name}...");
         var copy = Snapshot(d);
+        IReadOnlyList<string> changed = [];
         try
         {
             await WithNote($"Saving {name}...", () =>
             {
-                var bytes = Encode(copy, kind);
+                byte[] bytes;
+                if (kind == "psd")
+                {
+                    if (File.Exists(target))
+                    {
+                        using var there = File.OpenRead(target);
+                        var start = new byte[400];
+                        start = start[..there.ReadAtLeast(start, 400, throwOnEndOfStream: false)];
+                        if (PhotoshopFile.LooksLikePhotoshop(start) && !PhotoshopWriter.MadeHere(start)) throw new CommandException("that Photoshop file was made by another program and can hold things Mnemosyne doesn't know. Choose another name, so nothing in it is lost.");
+                    }
+                    (bytes, changed) = PhotoshopWriter.Write(copy);
+                }
+                else bytes = Encode(copy, kind);
                 if (kind == "mnem" && bytes.LongLength > ProjectFile.MaxProjectBytes)
                     throw new CommandException("this project would be over 500 MB, too big for Mnemosyne to open again. Merge or delete some layers, or save it as a PNG or JPEG picture instead.");
                 ImageFiles.WriteSafely(target, bytes);
@@ -349,12 +457,66 @@ public sealed partial class MainWindow
             return false;
         }
         if (Editor.Doc != d) return true;
-        bool combined = kind != "mnem" && copy.HasLayers;
+        bool combined = kind == "psd" ? changed.Count > 0 : kind != "mnem" && copy.HasLayers;
         if (combined) Editor.MarkCombined(target, name, changes);
         else Editor.MarkSaved(target, name, changes);
         store.Remember(target);
-        Status($"Saved {name}" + (combined ? " (layers combined into one picture; use Save As > Mnemosyne project to keep them)" : ""));
+        Status($"Saved {name}" + (combined ? kind == "psd" ? $" with its layers. Now part of the picture there: {string.Join(", ", changed)}. Keep a Mnemosyne project too to go on editing those." : " (layers combined into one picture; use Save As > Mnemosyne project to keep them)" : ""));
+        if (combined && !alone && !ProjectFile.Is(d.Path))
+            notice.Show($"Saved {name}", kind == "psd" ? $"The {string.Join(", ", changed)} are part of the picture there. A project keeps everything as it is." : "All layers are one picture there. A project keeps them, so you can go on later.",
+                "Save a project too", () => _ = Save(askWhere: true, asProject: true));
         return true;
+    }
+
+    /// <summary>Opens the folder of a file, with the file chosen in it.</summary>
+    void ShowInFolder(string path)
+    {
+        if (File.Exists(path)) Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\""))?.Dispose();
+        else Status($"{Path.GetFileName(path)} is not there any more.", problem: true);
+    }
+
+    /// <summary>Writes a copy to share. The open work keeps its own file, its layers and its "Not saved".</summary>
+    async Task Export()
+    {
+        FinishWork();
+        if (!Ready()) return;
+        var d = Editor.Doc!;
+        var copy = Snapshot(d);
+        var picture = await WithNote("Preparing the export...", () => copy.Composite());
+        if (Editor.Doc != d || ExportDialog.Ask(this, picture, store.Current) is not { } made) return;
+        store.Update(s => s with { ExportKind = made.How.Kind, ExportQuality = made.How.Kind == "png" ? s.ExportQuality : made.How.Quality });
+        string kind = made.How.Extension;
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export", FileName = Path.GetFileNameWithoutExtension(d.Name), AddExtension = true, OverwritePrompt = true, DefaultExt = kind,
+            Filter = kind switch { "jpg" => "JPEG image|*.jpg;*.jpeg", "webp" => "WebP image|*.webp", _ => "PNG image|*.png" },
+        };
+        if (d.Path is { } home) dialog.InitialDirectory = Path.GetDirectoryName(home);
+        if (dialog.ShowDialog(this) != true) return;
+        string target = dialog.FileName, name = Path.GetFileName(target);
+        try
+        {
+            if (KindOf(target) != made.How.Kind)
+            {
+                // Another ending would make a file that lies about itself. Windows didn't ask about this name, so it must be free.
+                (target, name) = (target + "." + kind, name + "." + kind);
+                if (File.Exists(target)) throw new CommandException("a file with this name is there already. Choose another name.");
+            }
+            if (d.Path is { } own && string.Equals(Path.GetFullPath(own), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+                throw new CommandException("that is the picture you are working on. Choose another name, or use Save.");
+            await WithNote($"Exporting {name}...", () =>
+            {
+                ImageFiles.WriteSafely(target, made.File);
+                return true;
+            });
+            string size = $"{made.How.Width} x {made.How.Height}, {ExportSettings.SizeText(made.File.Length)}";
+            Status($"Exported {name} ({size})");
+            if (!alone) notice.Show($"Exported {name}", size, "Show in folder", () => ShowInFolder(target));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CommandException or ArgumentException or NotSupportedException)
+        {
+            Status("Not exported. " + Friendly(e, name), problem: true);
+        }
     }
 
     // ---------- the copy kept in case of a crash ----------
@@ -399,6 +561,15 @@ public sealed partial class MainWindow
         recoveryCard.Visibility = kept.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (kept.Count == 0) return;
         var k = kept[0];
+        recoveryPicture.Visibility = Visibility.Collapsed;
+        Task.Run(() =>
+        {
+            if (SmallPicture(k.File) is { } small) Dispatcher.BeginInvoke(() =>
+            {
+                ShowIn(recoveryPicture, small);
+                recoveryPicture.Visibility = Visibility.Visible;
+            });
+        });
         recoveryText.Text = $"Mnemosyne closed before \"{k.Name}\" was saved. A copy from {k.Time.LocalDateTime:MMM d, yyyy, h:mm tt} was kept." + (kept.Count > 1 ? $" ({kept.Count - 1} older {(kept.Count == 2 ? "copy" : "copies")} after this one.)" : "");
     }
 
@@ -463,7 +634,11 @@ public sealed partial class MainWindow
             if (Editor.Doc is { Dirty: true })
             {
                 e.Cancel = true; // saving takes a moment, so the window closes afterwards
-                if (!await MayLeave("Close Mnemosyne", "If you don't save, your changes will be lost.")) return;
+                if (!await MayLeave("Close Mnemosyne", "If you don't save, your changes will be lost."))
+                {
+                    StartAgain = false;
+                    return;
+                }
                 closeNow = true;
                 _ = Dispatcher.BeginInvoke(Close);
                 return;

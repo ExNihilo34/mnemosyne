@@ -42,6 +42,36 @@ public sealed class FileTests : IDisposable
         }
     }
 
+    [Fact]
+    public void A_project_has_a_small_picture_for_the_start_screen()
+    {
+        var ed = Support.NewPicture(900, 600, "transparent");
+        ed.Run("draw_rectangle", """{"x":0,"y":0,"width":450,"height":600,"fill":"#cc2222"}""");
+        string file = Path.Combine(folder, "a.mnem");
+        File.WriteAllBytes(file, ProjectFile.Write(ed.Doc!));
+        var cover = ProjectFile.ReadCover(file)!;
+        Assert.Equal((360, 240), (cover.Width, cover.Height));
+        Assert.True(Support.Compare(cover, Compositor.Small(ed.Doc!, 1, 360)).Max <= 1);
+        // Projects from earlier versions have none, so it is made from the layers.
+        string old = Support.Fixture("legacy-1.1.0.mnem");
+        var whole = ProjectFile.Read(File.ReadAllBytes(old), "old");
+        Assert.True(Support.Compare(ProjectFile.ReadCover(old)!, Compositor.Small(whole, whole.Layers.Count, 360)).Max <= 1);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not json")]
+    [InlineData("""{"format":"mnemosyne-project","version":1,"active":0,"cover":"data:image/png;base64,AAAA","layers":[]}""")]
+    [InlineData("""{"format":"mnemosyne-project","version":1,"active":0,"cover":"data:image/png;base64,no end""")]
+    [InlineData("""{"format":"mnemosyne-project","version":1,"active":0,"cover":"data:image/png;base64,%%%","layers":[]}""")]
+    public void A_broken_small_picture_is_left_out(string text)
+    {
+        string file = Path.Combine(folder, "b.mnem");
+        File.WriteAllText(file, text);
+        Assert.Null(ProjectFile.ReadCover(file));
+        Assert.Null(ProjectFile.ReadCover(Path.Combine(folder, "nothing there.mnem")));
+    }
+
     [Theory]
     [InlineData("", "damaged")]
     [InlineData("not json", "damaged")]

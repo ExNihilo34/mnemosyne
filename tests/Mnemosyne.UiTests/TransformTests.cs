@@ -47,6 +47,25 @@ public class TransformTests
     }
 
     [UiFact]
+    public void Outline_and_shadow_stay_in_sight()
+    {
+        using var app = Start();
+        app.Menu("layer", "layer.effects");
+        app.Set("field-outline_width", "12");
+        app.Set("field-shadow_strength", "80");
+        app.Shot("transform-effects-dialog");
+        app.Press("Enter");
+        app.Press("Ctrl+T");
+        app.Drag([(500, 350), (600, 400)]);
+        app.WaitStatus("300 x 150 px");
+        Thread.Sleep(200);
+        app.Shot("transform-effects");
+        app.Press("Enter");
+        app.WaitStatus("Free Transform done");
+        app.Shot("transform-effects-after");
+    }
+
+    [UiFact]
     public void Typed_numbers_sides_keys_and_giving_up()
     {
         using var app = Start();

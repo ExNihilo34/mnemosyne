@@ -2,7 +2,7 @@ using SkiaSharp;
 
 namespace Mnemosyne.Core;
 
-public enum StrokeKind { Paint, Erase, Clone }
+public enum StrokeKind { Paint, Erase, Clone, Retouch }
 
 public sealed record StrokeSettings
 {
@@ -11,13 +11,15 @@ public sealed record StrokeSettings
     public double Hardness { get; init; } = 0.8;
     public double Opacity { get; init; } = 1;
     public SKColor Color { get; init; } = SKColors.Black;
+    /// <summary>Retouch Brush: what it does.</summary>
+    public RetouchKind Retouch { get; init; }
     /// <summary>Clone Stamp: where to copy from, measured from the brush.</summary>
     public int OffsetX { get; init; }
     public int OffsetY { get; init; }
 }
 
 /// <summary>
-/// One brush, eraser or clone stroke. It paints straight onto the layer as points come in, so what you see
+/// One stroke with a brush, eraser, Clone Stamp or Retouch Brush. It paints straight onto the layer as points come in, so what you see
 /// while dragging is exactly what you get. Only the 256 x 256 tiles the brush touches are remembered,
 /// which keeps strokes quick on huge pictures and undo steps small.
 /// </summary>
@@ -30,6 +32,7 @@ public sealed class StrokeSession
         public IntRect Area;
         public required ushort[] Coverage; // how much paint has built up, 0-65535
         public required byte[] Before;
+        public byte[]? Changed; // Retouch Brush: the same pixels with the full effect
     }
 
     readonly Layer layer;
@@ -174,6 +177,7 @@ public sealed class StrokeSession
         {
             if (!tiles.TryGetValue(key, out var tile)) continue;
             var r = dirty.Intersect(tile.Area);
+            if (s.Kind == StrokeKind.Retouch) tile.Changed ??= WithEffect(tile.Area);
             Par.Rows(r.H, (y0, y1) =>
             {
                 for (int y = r.Y + y0; y < r.Y + y1; y++)
@@ -192,6 +196,9 @@ public sealed class StrokeSession
                         {
                             case StrokeKind.Erase:
                                 for (int c = 0; c < 4; c++) dst[o + c] = (byte)(tile.Before[b + c] * keep + 0.5);
+                                break;
+                            case StrokeKind.Retouch:
+                                for (int c = 0; c < 4; c++) dst[o + c] = (byte)(tile.Before[b + c] * keep + tile.Changed![b + c] * a + 0.5);
                                 break;
                             case StrokeKind.Paint:
                                 dst[o] = (byte)(tile.Before[b] * keep + pb * a + 0.5);
@@ -214,6 +221,35 @@ public sealed class StrokeSession
                 }
             }, 64);
         }
+    }
+
+    /// <summary>The pixels of a tile with the full effect of the Retouch Brush, made from the layer as it was before the stroke. What is see-through stays so.</summary>
+    byte[] WithEffect(IntRect area)
+    {
+        int reach = Retouch.Reach(s.Retouch, s.Size);
+        var seen = new IntRect(area.X - reach, area.Y - reach, area.W + 2 * reach, area.H + 2 * reach).Intersect(px.Bounds());
+        var img = new PixelBuffer(seen.W, seen.H);
+        Par.Rows(seen.H, (y0, y1) =>
+        {
+            for (int y = y0; y < y1; y++)
+                for (int x = 0; x < seen.W; x++)
+                {
+                    uint p = Original(seen.X + x, seen.Y + y), alpha = p >> 24;
+                    int o = (y * seen.W + x) * 4;
+                    for (int c = 0; c < 3; c++) img.Data[o + c] = alpha == 0 ? (byte)0 : (byte)Math.Min(255, (((p >> (8 * c)) & 255) * 255 + alpha / 2) / alpha);
+                    img.Data[o + 3] = (byte)alpha;
+                }
+        });
+        Retouch.Run(img, s.Retouch, s.Size);
+        var result = new byte[area.W * area.H * 4];
+        for (int y = 0; y < area.H; y++)
+            for (int x = 0; x < area.W; x++)
+            {
+                int from = ((area.Y - seen.Y + y) * seen.W + area.X - seen.X + x) * 4, to = (y * area.W + x) * 4, alpha = (int)(Original(area.X + x, area.Y + y) >> 24);
+                for (int c = 0; c < 3; c++) result[to + c] = (byte)((img.Data[from + c] * alpha + 127) / 255);
+                result[to + 3] = (byte)alpha;
+            }
+        return result;
     }
 
     /// <summary>A pixel as it was before the stroke began (0 = outside the picture).</summary>
@@ -251,6 +287,8 @@ public sealed partial class Editor
     public void BeginStroke(Layer layer, StrokeSettings settings, bool onNewLayer = false)
     {
         CancelStroke();
+        KeepAdjustment();
+        if (!onNewLayer) WithPixels(layer);
         if (onNewLayer)
         {
             var fresh = new Layer($"Layer {D.Layers.Count}", D.Width, D.Height);

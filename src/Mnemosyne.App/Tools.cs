@@ -63,6 +63,11 @@ public abstract class Tool(IShell shell, string id, string name, Key key, string
     {
         if (!shell.Ready()) return null;
         var layer = Doc.ActiveLayer;
+        if (layer.Adjustment is not null && !(PaintsOnMask && Doc.MaskActive))
+        {
+            shell.Status(layer.Mask is null && PaintsOnMask ? $"\"{layer.Name}\" changes the whole picture. Give it a mask (the button with the dot) to paint where it works." : $"\"{layer.Name}\" is an adjustment layer. Click a layer with a picture first.", problem: true);
+            return null;
+        }
         if (layer.Visible) return layer;
         shell.Status("The active layer is hidden. Show it (click its eye) to work on it.", problem: true);
         return null;
@@ -249,6 +254,55 @@ public sealed class BrushTool(IShell s, StrokeKind kind) : Tool(s,
     }
 }
 
+/// <summary>Makes parts of a photo lighter, darker, more or less colorful, softer or sharper, only where you paint.</summary>
+public sealed class RetouchTool(IShell s) : Tool(s, "retouch", "Retouch Brush Tool", Key.O, "Paint over a part to change only that. Go over it again for more. [ and ] change the size.")
+{
+    static readonly (string Id, string Name)[] effects = [("lighten", "Lighten"), ("darken", "Darken"), ("vivid", "More color"), ("fade", "Less color"), ("soften", "Soften"), ("sharpen", "Sharpen")];
+
+    Point? last; // the end of the last stroke, for Shift+click lines
+    ImageDocument? lastDoc;
+
+    public override BrushOptions Brush => Shell.Settings.Retouch;
+    public override Cursor Cursor => Cursors.Cross;
+
+    public override IReadOnlyList<Option> Options =>
+    [
+        new ChoiceOption("Effect", effects, () => Shell.Settings.RetouchEffect, v => Shell.Settings.RetouchEffect = v, 118),
+        Brush.SizeOption,
+        new SliderOption("Strength", 0.05, 1, 0.01, () => Brush.Opacity, v => Brush.Opacity = v, v => $"{v * 100:0}%", Home: 0.4),
+        Brush.HardnessOption,
+    ];
+
+    public override void Down(Pointer p)
+    {
+        if (LayerToUse() is not { } layer) return;
+        if (layer.Text is not null)
+        {
+            Shell.Status("The Retouch Brush is for pictures, not for words. Click the layer with the picture first.", problem: true);
+            return;
+        }
+        if (lastDoc != Editor.Doc) (last, lastDoc) = (null, Editor.Doc);
+        Editor.BeginStroke(layer, new StrokeSettings { Kind = StrokeKind.Retouch, Retouch = Enum.Parse<RetouchKind>(Shell.Settings.RetouchEffect, ignoreCase: true), Size = Brush.Size, Hardness = Brush.Hardness, Opacity = Brush.Opacity });
+        if (p.Shift && last is { } from) Editor.AddToStroke(from.X, from.Y);
+        Move(p);
+    }
+
+    public override void Move(Pointer p)
+    {
+        if (!Editor.InStroke) return;
+        Editor.AddToStroke(p.X, p.Y);
+        last = new Point(p.X, p.Y);
+    }
+
+    public override void Up(Pointer p)
+    {
+        if (Editor.InStroke) Editor.EndStroke(effects.First(e => e.Id == Shell.Settings.RetouchEffect).Name);
+    }
+
+    public override void Cancel() => Editor.CancelStroke();
+    public override void DrawOverlay(DrawingContext dc) => DrawBrush(dc, Brush.Size);
+}
+
 public sealed class EyedropperTool(IShell s) : Tool(s, "eyedropper", "Eyedropper Tool", Key.I, "Click to pick a color. Alt+click picks the background color.")
 {
     public override void Down(Pointer p) => Pick(Shell, p);
@@ -429,9 +483,27 @@ public sealed class GradientTool(IShell s) : Tool(s, "gradient", "Gradient Tool"
 
 // ---------- moving and cropping ----------
 
-public sealed class MoveTool(IShell s, Action transform) : Tool(s, "move", "Move Tool", Key.V, "Drag to move the active layer. Arrow keys nudge by 1 pixel (Shift: 10).")
+public sealed class MoveTool(IShell s, Action transform) : Tool(s, "move", "Move Tool", Key.V, "Drag to move the active layer. Arrow keys nudge by 1 pixel (Shift: 10). Hold Ctrl to move without snapping.")
 {
-    public override IReadOnlyList<Option> Options => [new ButtonOption("Resize or turn...", transform, Tip: "Free Transform: resize, turn or mirror the active layer (Ctrl+T)")];
+    public override IReadOnlyList<Option> Options =>
+    [
+        new CheckOption("Snap", () => Shell.Settings.Snap, v => Shell.Settings.Snap = v, "Pulls the layer into line with the picture and with other layers. Hold Ctrl to move freely."),
+        new CheckOption("Pick by clicking", () => Shell.Settings.PickLayer, v => Shell.Settings.PickLayer = v, "Takes the layer you click on in the picture, instead of the one chosen in the Layers panel"),
+        Align("Align left", "left", null, Icons.AlignLeft), Align("Center across", "center", null, Icons.AlignCenter), Align("Align right", "right", null, Icons.AlignRight),
+        Align("Align top", null, "top", Icons.AlignTop), Align("Center down", null, "middle", Icons.AlignMiddle), Align("Align bottom", null, "bottom", Icons.AlignBottom),
+        new ButtonOption("Resize or turn...", transform, Tip: "Free Transform: resize, turn or mirror the active layer (Ctrl+T)"),
+    ];
+
+    ButtonOption Align(string name, string? across, string? down, Geometry icon) => new(name, () =>
+    {
+        if (LayerToUse() is not null) _ = Shell.Run("align_layer", new JsonObject { ["horizontal"] = across ?? "none", ["vertical"] = down ?? "none" });
+    }, Tip: name + ": moves the layer inside the picture", Icon: icon);
+
+    IReadOnlyList<Guide> guides = [];
+    Snapping? snaps;
+    IntRect box;
+
+    public override void DrawOverlay(DrawingContext dc) => Handles.DrawGuides(dc, guides, View);
 
     sealed record Drag(Layer Layer, Pointer Start, Raster? Rest, Raster? Piece)
     {
@@ -440,10 +512,27 @@ public sealed class MoveTool(IShell s, Action transform) : Tool(s, "move", "Move
 
     Drag? drag;
 
-    public override Cursor Cursor => Cursors.SizeAll;
+    RulerLine? over; // the guide line under the mouse
+
+    public override Cursor Cursor => over is { } l ? l.Upright ? Cursors.SizeWE : Cursors.SizeNS : Cursors.SizeAll;
+
+    public override void Hover(Pointer p)
+    {
+        var now = View.Lines.At(View.ToScreen(p.X, p.Y));
+        if (now == over) return;
+        over = now;
+        View.UpdateCursor();
+    }
 
     public override void Down(Pointer p)
     {
+        if (View.Lines.At(View.ToScreen(p.X, p.Y)) is { } line)
+        {
+            if (Shell.Ready()) View.Lines.Start(line, line.Upright, View.ToScreen(p.X, p.Y));
+            return;
+        }
+        if (Shell.Settings.PickLayer && Shell.Ready() && Doc.Selection is null && Editor.LayerAt((int)Math.Floor(p.X), (int)Math.Floor(p.Y)) is { } hit && hit != Doc.ActiveLayer)
+            Editor.Execute("select_layer", new JsonObject { ["layer_id"] = hit.Id });
         if (LayerToUse() is not { } layer) return;
         Raster? rest = null, piece = null;
         if (Doc.Selection is { } sel)
@@ -452,10 +541,17 @@ public sealed class MoveTool(IShell s, Action transform) : Tool(s, "move", "Move
             rest = Selection.Cut(layer.Pixels, Selection.From(Selection.Invert(sel.Mask)));
         }
         drag = new Drag(layer, p, rest, piece);
+        (snaps, box) = (null, piece?.Used() ?? Editor.SeenBox(layer));
     }
 
     public override void Move(Pointer p)
     {
+        if (View.Lines.Dragging)
+        {
+            View.Lines.Move(View.ToScreen(p.X, p.Y));
+            Shell.Status(View.Lines.Held is { } l ? $"Guide at {l.At} px" : "Let go here and the guide is gone");
+            return;
+        }
         if (drag is not { } d) return;
         int dx = (int)Math.Round(p.X - d.Start.X), dy = (int)Math.Round(p.Y - d.Start.Y);
         if (p.Shift) // Shift keeps the move straight
@@ -463,19 +559,33 @@ public sealed class MoveTool(IShell s, Action transform) : Tool(s, "move", "Move
             if (Math.Abs(dx) >= Math.Abs(dy)) dy = 0;
             else dx = 0;
         }
+        guides = [];
+        if (Shell.Settings.Snap && !p.Ctrl)
+        {
+            (double sx, double sy, guides) = Handles.Snap(snaps ??= Editor.SnapsFor(d.Layer), new IntRect(box.X + dx, box.Y + dy, box.W, box.H), dx, dy, p.Shift, View);
+            (dx, dy) = ((int)sx, (int)sy);
+        }
         if (dx == d.Dx && dy == d.Dy && View.Preview is not null) return;
         (d.Dx, d.Dy) = (dx, dy);
         int level = d.Rest is null ? View.MipLevel : 0;
         View.Preview = new LayerPreview(d.Layer.Id, d.Rest is null
-            ? [new PreviewPart(d.Layer.Mip(level), dx, dy, 1 << level)]
-            : [new PreviewPart(d.Rest, 0, 0, 1), new PreviewPart(d.Piece!, dx, dy, 1)], UnderMask: d.Rest is not null);
+            ? [new ScenePart(d.Layer.Mip(level), dx, dy, 1 << level)]
+            : [new ScenePart(d.Rest, 0, 0, 1), new ScenePart(d.Piece!, dx, dy, 1)], UnderMask: d.Rest is not null, Bare: d.Rest is not null);
         Shell.Status($"Moving by {dx}, {dy} px");
     }
 
     public override async void Up(Pointer p)
     {
+        if (View.Lines.Dragging)
+        {
+            over = null;
+            if (View.Lines.End() is { } change) await Shell.Run("set_guides", change);
+            Shell.Status("Ready");
+            return;
+        }
         if (drag is not { } d) return;
         drag = null;
+        guides = [];
         if (d.Dx != 0 || d.Dy != 0) await Shell.Run("move_layer", new JsonObject { ["dx"] = d.Dx, ["dy"] = d.Dy, ["layer_id"] = d.Layer.Id });
         View.Preview = null;
         Shell.Status("Ready");
@@ -483,7 +593,8 @@ public sealed class MoveTool(IShell s, Action transform) : Tool(s, "move", "Move
 
     public override void Cancel()
     {
-        drag = null;
+        (drag, guides, over) = (null, [], null);
+        View.Lines.Cancel();
         View.Preview = null;
     }
 

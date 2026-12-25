@@ -31,7 +31,7 @@ public sealed class Driver : IDisposable
     public string Folder { get; }
     public nint Window { get; private set; }
     public AutomationElement Root { get; private set; }
-    static readonly string shots = Environment.GetEnvironmentVariable("MNEMOSYNE_SHOTS") ?? Path.Combine(Path.GetTempPath(), "mnemosyne-shots");
+    public static readonly string Shots = Environment.GetEnvironmentVariable("MNEMOSYNE_SHOTS") ?? Path.Combine(Path.GetTempPath(), "mnemosyne-shots");
     readonly bool keepFolder;
 
     /// <summary>The program to test: the one just built, or another one named in MNEMOSYNE_EXE (such as the finished app folder).</summary>
@@ -44,12 +44,15 @@ public sealed class Driver : IDisposable
         keepFolder = folder is not null;
         Folder = folder ?? Path.Combine(Path.GetTempPath(), "mnemosyne-ui-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(Folder);
+        string settings = Path.Combine(Folder, "settings-v2.json");
+        // The same tests in other colors, or with bigger text.
+        string look = Environment.GetEnvironmentVariable("MNEMOSYNE_TEST_LOOK") is { Length: > 0 } l ? l : "night", bigger = Environment.GetEnvironmentVariable("MNEMOSYNE_TEST_BIGGER") is { Length: > 0 } b ? b : "100";
+        if ((look, bigger) != ("night", "100") && !File.Exists(settings)) File.WriteAllText(settings, $"{{\"look\":\"{look}\",\"size\":{bigger}}}");
         Process = Start(Folder, file, env, exe, hands);
         Root = null!;
         Wait(() =>
         {
-            Process.Refresh();
-            Window = Process.MainWindowHandle;
+            Window = OwnWindow(Process.Id);
             return Window != 0;
         }, "the window to open", 20);
         Root = AutomationElement.FromHandle(Window);
@@ -60,6 +63,28 @@ public sealed class Driver : IDisposable
         Thread.Sleep(300);
         Front();
     }
+
+    /// <summary>
+    /// The window of Mnemosyne itself. Windows gives programs small helper windows (such as the one for the input language),
+    /// and "the main window of the process" is sometimes one of those, so this looks at the title.
+    /// </summary>
+    public static nint OwnWindow(int process)
+    {
+        nint found = 0;
+        EnumWindows((w, _) =>
+        {
+            GetWindowThreadProcessId(w, out int pid);
+            if (pid != process || !IsWindowVisible(w)) return true;
+            var title = new System.Text.StringBuilder(300);
+            _ = GetWindowTextW(w, title, title.Capacity);
+            if (!title.ToString().Contains("Mnemosyne")) return true;
+            found = w;
+            return false;
+        }, 0);
+        return found;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(nint w, System.Text.StringBuilder text, int size);
 
     public static Process Start(string folder, string? file = null, Dictionary<string, string>? env = null, string? exe = null) => Start(folder, file, env, exe, null);
 
@@ -77,7 +102,8 @@ public sealed class Driver : IDisposable
     public void Resize(int w, int h)
     {
         ShowWindow(Window, 1);
-        SetWindowPos(Window, -1, w > 3000 ? 0 : 40, w > 3000 ? 0 : 40, w, h, 0);
+        // On the hidden desktop nothing else can be in front. Raising the window there could put it over a question that is already open.
+        SetWindowPos(Window, -1, w > 3000 ? 0 : 40, w > 3000 ? 0 : 40, w, h, Hidden ? 0x14u : 0);
         Thread.Sleep(400);
     }
 
@@ -639,11 +665,11 @@ public sealed class Driver : IDisposable
 
     public void Shot(string name)
     {
-        Directory.CreateDirectory(shots);
+        Directory.CreateDirectory(Shots);
         Thread.Sleep(250);
         if (Hidden)
         {
-            hands!.Ask("picture", Path.Combine(shots, name + ".png"));
+            hands!.Ask("picture", Path.Combine(Shots, name + ".png"));
             return;
         }
         // Only Mnemosyne's own windows are drawn, one over the other, never what other programs show on the screen.
@@ -675,7 +701,7 @@ public sealed class Driver : IDisposable
         DeleteDC(memory);
         _ = ReleaseDC(0, screen);
         var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(image) } };
-        using var file = File.Create(Path.Combine(shots, name + ".png"));
+        using var file = File.Create(Path.Combine(Shots, name + ".png"));
         png.Save(file);
     }
 
@@ -706,11 +732,27 @@ public sealed class Driver : IDisposable
 
     public void AskToClose() => PostMessage(Window, 0x10, 0, 0);
 
+    /// <summary>Asks the window of this program to close, as its X does. False when there is no window or it takes no messages.</summary>
+    public static bool AskToClose(int process) => OwnWindow(process) is var w and not 0 && PostMessage(w, 0x10, 0, 0);
+
     public void Close(string? answer = null)
     {
         PostMessage(Window, 0x10, 0, 0);
         if (answer is not null) Click("dialog-" + answer);
         Assert.True(Process.WaitForExit(8000), "Mnemosyne should have closed");
+    }
+
+    /// <summary>The process that has this data folder open, found the way a second start finds it.</summary>
+    public static int RunningIn(string folder)
+    {
+        string name = "Mnemosyne-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(folder).ToLowerInvariant())))[..16];
+        using var pipe = new System.IO.Pipes.NamedPipeClientStream(".", name, System.IO.Pipes.PipeDirection.InOut, System.IO.Pipes.PipeOptions.CurrentUserOnly);
+        pipe.Connect(15000);
+        using var r = new BinaryReader(pipe, System.Text.Encoding.UTF8, leaveOpen: true);
+        int id = r.ReadInt32();
+        using var w = new BinaryWriter(pipe);
+        w.Write("");
+        return id;
     }
 
     public void Kill()

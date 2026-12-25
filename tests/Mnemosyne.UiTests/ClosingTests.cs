@@ -73,10 +73,10 @@ public sealed class ClosingTests : IDisposable
                 Driver.Wait(() =>
                 {
                     p.Refresh();
-                    return p.MainWindowHandle != 0;
+                    return Driver.OwnWindow(p.Id) != 0;
                 }, "the window", 15);
                 Thread.Sleep(i * 60);
-                Assert.True(p.CloseMainWindow(), $"Round {i}: the window takes no close");
+                Assert.True(Driver.AskToClose(p.Id), $"Round {i}: the window takes no close");
                 Assert.True(p.WaitForExit(8000), $"Round {i}: still open");
                 Assert.Equal(0, p.ExitCode);
             }

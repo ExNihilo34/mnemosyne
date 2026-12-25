@@ -113,7 +113,7 @@ public static class PhotoshopFile
         if ((long)h.Width * h.Height > 400_000_000) throw new CommandException("this picture is too large to open (more than 400 megapixels)");
         h.Palette = r.Take(r.U32()).ToArray();
         var resources = r.Part(r.U32()); // guides, thumbnails and the like
-        bool finished = HasFinishedPicture(ref resources);
+        var (finished, lines) = ReadResources(ref resources);
 
         var layers = new List<Record>();
         var missing = new SortedSet<string>();
@@ -148,12 +148,14 @@ public static class PhotoshopFile
             if (whole is not null && !whole.IsEmpty()) made.Add(new Layer(OriginalLook, whole) { Visible = false });
         }
         int active = made.FindLastIndex(l => l.Visible);
-        return new Result(new ImageDocument(h.Width, h.Height, name, made, Math.Max(0, active)), [.. missing], false, false);
+        return new Result(new ImageDocument(h.Width, h.Height, name, made, Math.Max(0, active)) { Lines = RulerLine.Tidy(lines, h.Width, h.Height) }, [.. missing], false, false);
     }
 
-    /// <summary>Photoshop can be told not to store the finished picture. Then there is only a white one, and a note that says so.</summary>
-    static bool HasFinishedPicture(ref Reader r)
+    /// <summary>Photoshop can be told not to store the finished picture. Then there is only a white one, and a note that says so. Guide lines are kept here too.</summary>
+    static (bool Finished, List<RulerLine> Lines) ReadResources(ref Reader r)
     {
+        bool finished = true;
+        var lines = new List<RulerLine>();
         while (r.Left >= 12 && r.Key() == "8BIM")
         {
             int id = r.U16(), name = r.U8();
@@ -161,11 +163,22 @@ public static class PhotoshopFile
             long length = r.U32();
             var block = r.Part(length);
             if (length % 2 != 0 && r.Left > 0) r.Skip(1);
-            if (id != 1057 || block.Left < 5) continue;
-            block.Skip(4);
-            return block.U8() != 0;
+            if (id == 1057 && block.Left >= 5)
+            {
+                block.Skip(4);
+                finished = block.U8() != 0;
+            }
+            else if (id == 1032 && block.Left >= 16)
+            {
+                block.Skip(12); // the grid
+                for (long n = block.U32(); n > 0 && block.Left >= 5; n--)
+                {
+                    int at = block.I32(); // in 32nds of a pixel
+                    lines.Add(new RulerLine(block.U8() == 0, (int)Math.Round(at / 32.0)));
+                }
+            }
         }
-        return true;
+        return (finished, lines);
     }
 
     static bool LongLength(string key) => key is "LMsk" or "Lr16" or "Lr32" or "Layr" or "Mt16" or "Mt32" or "Mtrn" or "Alph" or "FMsk" or "lnk2" or "FEid" or "FXid" or "PxSD";
@@ -180,7 +193,7 @@ public static class PhotoshopFile
         if (onlyLook) return [];
         var layers = new List<Record>();
         for (int i = 0; i < Math.Abs(count); i++) layers.Add(ReadRecord(ref r, h, missing));
-        long pictures = layers.Sum(l => l.Divider != 0 ? 0L : l.HasMask || l.Clipped ? 3 : 1);
+        long pictures = layers.Sum(l => l.Divider != 0 ? 0L : l.HasMask ? 3 : 1);
         flat = pictures * h.Width * h.Height * 4 > MaxLayerBytes;
         if (flat) return [];
         foreach (var l in layers)
@@ -271,7 +284,6 @@ public static class PhotoshopFile
         }
 
         var made = new List<Layer>();
-        Layer? under = null; // what a clipped layer is cut to
         for (int i = 0; i < records.Count; i++)
         {
             var l = records[i];
@@ -282,17 +294,10 @@ public static class PhotoshopFile
             string name = new([.. l.Name.Where(c => !char.IsControl(c))]);
             var layer = new Layer(name.Length == 0 ? $"Layer {made.Count + 1}" : name.Length > 80 ? name[..80] : name, px)
             {
-                Visible = !l.Hidden && !shown[i].Hidden, Opacity = Math.Clamp(l.Opacity * shown[i].Opacity, 0, 1), BlendMode = Blend(l.Blend, missing),
+                Visible = !l.Hidden && !shown[i].Hidden, Opacity = Math.Clamp(l.Opacity * shown[i].Opacity, 0, 1), BlendMode = Blend(l.Blend, missing), Clipped = l.Clipped && made.Count > 0,
             };
             var mask = l.HasMask ? Mask(l, h) : null;
-            if (!l.Clipped) under = layer;
-            else if (under is not null)
-            {
-                mask = Within(under, mask, l.MaskOff);
-                layer.Visible &= under.Visible;
-                layer.Opacity *= under.Opacity;
-            }
-            if (mask is not null) layer.SetMask(new Layer("Mask", mask), l.Clipped || !l.MaskOff);
+            if (mask is not null) layer.SetMask(new Layer("Mask", mask), !l.MaskOff);
             made.Add(layer);
             l.Planes.Clear(); // big files would fill the memory twice
         }
@@ -336,28 +341,6 @@ public static class PhotoshopFile
     }
 
     static uint Gray(byte v) => 0xFF000000 | v * 0x010101u;
-
-    /// <summary>A clipped layer only shows where the layer below it is.</summary>
-    static Raster Within(Layer under, Raster? own, bool ownOff)
-    {
-        var shape = under.Shown;
-        var mask = new Raster(shape.Width, shape.Height, clear: false);
-        Par.Rows(mask.Height, (y0, y1) =>
-        {
-            for (int y = y0; y < y1; y++)
-            {
-                var row = mask.Row(y);
-                var from = shape.Row(y);
-                for (int x = 0; x < row.Length; x++)
-                {
-                    uint v = from[x] >> 24;
-                    if (own is not null && !ownOff) v = (v * (own.Row(y)[x] & 255) + 127) / 255;
-                    row[x] = Gray((byte)v);
-                }
-            }
-        });
-        return mask;
-    }
 
     // ---------- the pixels ----------
 

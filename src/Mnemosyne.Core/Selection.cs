@@ -66,6 +66,26 @@ public sealed class Selection
         return result;
     }
 
+    /// <summary>The same shape, this many pixels bigger on all sides. Everything in it is fully selected.</summary>
+    public static Mask Grow(Mask mask, int by)
+    {
+        var (across, all) = (new Mask(mask.Width, mask.Height), new Mask(mask.Width, mask.Height));
+        int w = mask.Width, h = mask.Height;
+        for (int y = 0; y < h; y++)
+            for (int x = 0, last = int.MinValue / 2; x < w + by; x++)
+            {
+                if (x < w && mask.Data[y * w + x] != 0) last = x;
+                if (x - by >= 0 && x - last <= 2 * by) across.Data[y * w + x - by] = 255;
+            }
+        for (int x = 0; x < w; x++)
+            for (int y = 0, last = int.MinValue / 2; y < h + by; y++)
+            {
+                if (y < h && across.Data[y * w + x] != 0) last = y;
+                if (y - by >= 0 && y - last <= 2 * by) all.Data[(y - by) * w + x] = 255;
+            }
+        return all;
+    }
+
     public static Mask Feather(Mask mask, double radius) => radius <= 0 ? mask : Filters.BlurMask(mask, radius / 2);
 
     /// <summary>

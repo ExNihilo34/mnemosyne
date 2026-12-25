@@ -22,11 +22,13 @@ public sealed class ImageDocument
     public bool Dirty { get; set; }
     /// <summary>The last picture file it was saved to with all layers combined, and how many edits there were by then.</summary>
     public (string Name, int Changes)? Combined { get; set; }
-    /// <summary>It has more in it than a picture file can hold: several layers, editable words or a mask.</summary>
-    public bool HasLayers => Layers.Count > 1 || Layers.Any(l => l.Text is not null || l.Mask is not null || l.Effects is not null);
+    /// <summary>It has more in it than a picture file can hold: several layers, editable words, a mask or an adjustment.</summary>
+    public bool HasLayers => Layers.Count > 1 || Layers.Any(l => l.Text is not null || l.Mask is not null || l.Effects is not null || l.Adjustment is not null);
     /// <summary>Counts edits, so a save knows if more came in while it was writing.</summary>
     public int Changes { get; set; }
     public Selection? Selection { get; set; }
+    /// <summary>Guide lines that were pulled out of the rulers. They help to line things up and are never part of the picture.</summary>
+    public IReadOnlyList<RulerLine> Lines { get; set; } = [];
     /// <summary>Bottom to top.</summary>
     public List<Layer> Layers { get; set; } = [];
     public string ActiveLayerId
@@ -45,7 +47,7 @@ public sealed class ImageDocument
     /// <summary>Painting goes to the mask of the active layer instead of the layer itself.</summary>
     public bool MaskActive
     {
-        get => maskActive && ActiveLayer.Mask is not null;
+        get => ActiveLayer is { Mask: not null } l && (maskActive || l.Adjustment is not null); // an adjustment has nothing else to paint on
         set => maskActive = value;
     }
 
@@ -93,33 +95,8 @@ public sealed class ImageDocument
     {
         var r = area ?? Bounds;
         var result = new Raster(r.W, r.H);
-        DrawLayers(Layers, result, r);
+        Compositor.Draw(Compositor.Scene(Layers), result, result.Bounds(), panX: -r.X, panY: -r.Y);
         return result;
-    }
-
-    internal static void DrawLayers(IReadOnlyList<Layer> layers, Raster result, IntRect r)
-    {
-        var visible = layers.Where(l => l.Visible && l.Opacity > 0).Select(l => (l, img: l.Shown.AsImage())).ToList();
-        try
-        {
-            // Bands of rows are combined at the same time, one per processor core.
-            Par.Rows(r.H, (y0, y1) =>
-            {
-                var info = new SKImageInfo(r.W, y1 - y0, SKColorType.Bgra8888, SKAlphaType.Premul);
-                using var surface = SKSurface.Create(info, result.Pointer + y0 * result.Stride, result.Stride);
-                foreach (var (l, img) in visible)
-                {
-                    using var paint = LayerPaint(l);
-                    surface.Canvas.DrawImage(img, -r.X, -r.Y - y0, SKSamplingOptions.Default, paint);
-                }
-                surface.Canvas.Flush();
-            }, minPerPart: 64);
-        }
-        finally
-        {
-            foreach (var (_, img) in visible) img.Dispose();
-        }
-        GC.KeepAlive(result);
     }
 
     public static SKPaint LayerPaint(Layer l) => new()
@@ -153,7 +130,9 @@ public sealed class ImageDocument
                 ["blend_mode"] = l.BlendMode,
                 ["position_from_bottom"] = i,
             };
+            if (l.Adjustment is { } change) o["adjustment"] = new JsonObject { ["kind"] = change.Command, ["settings"] = change.Settings, ["note"] = "Changes the colors of all layers below it. Use edit_adjustment_layer to change it." };
             if (l.Mask is not null) o["mask"] = l.MaskOn ? "hides parts of this layer" : "turned off";
+            if (Compositor.BaseOf(Layers, l) is { } on) o["clipped_to"] = on.Id;
             if (l.Effects is { } e) o["effects"] = System.Text.Json.JsonSerializer.SerializeToNode(e);
             if (l.Text is { } t)
                 o["text"] = new JsonObject
@@ -176,6 +155,7 @@ public sealed class ImageDocument
             ["active_layer_id"] = ActiveLayerId,
             ["layers"] = layers,
             ["selection"] = sel,
+            ["guides"] = new JsonObject { ["vertical"] = Editor.LinesJson(Lines, true), ["horizontal"] = Editor.LinesJson(Lines, false) },
         };
     }
 }

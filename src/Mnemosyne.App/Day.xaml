@@ -1,0 +1,49 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    "Day": the same look with the lights on. The names mean the same as in Night.xaml, and the rules for contrast are the same.
+    The islands are nearly white on a pale indigo window. The workspace is pure gray here too, so it never tints how you see a photo.
+  -->
+  <SolidColorBrush x:Key="App" Color="#E2E2EA" />
+  <SolidColorBrush x:Key="Workspace" Color="#CFCFCF" />
+  <SolidColorBrush x:Key="Panel" Color="#F7F7FB" />
+  <SolidColorBrush x:Key="Bar" Color="#EEEEF5" />
+  <SolidColorBrush x:Key="Raised" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="Input" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="Hover" Color="#E7E7F0" />
+  <SolidColorBrush x:Key="Press" Color="#D8D8E6" />
+  <SolidColorBrush x:Key="Line" Color="#D2D2DE" />
+  <SolidColorBrush x:Key="InputLine" Color="#8A8AA0" />
+  <SolidColorBrush x:Key="Text" Color="#1A1A26" />
+  <SolidColorBrush x:Key="Dim" Color="#505066" />
+  <SolidColorBrush x:Key="Off" Color="#77778C" />
+  <!-- Every accent keeps white words on it at 4.5:1 or better. -->
+  <SolidColorBrush x:Key="Accent" Color="#4A64EE" />
+  <SolidColorBrush x:Key="AccentHover" Color="#5068EE" />
+  <SolidColorBrush x:Key="AccentPress" Color="#3B52D2" />
+  <SolidColorBrush x:Key="Chosen" Color="#DCE2FF" />
+  <SolidColorBrush x:Key="ChosenLine" Color="#7082E4" />
+  <SolidColorBrush x:Key="Link" Color="#2F46C6" />
+  <SolidColorBrush x:Key="Danger" Color="#A82219" />
+  <SolidColorBrush x:Key="Good" Color="#146638" />
+  <SolidColorBrush x:Key="Gold" Color="#744C00" />
+  <SolidColorBrush x:Key="Light" Color="#FFFFFF" />
+  <!-- The colors of the M in the icon. They mark everything that is AI, and nothing else. -->
+  <LinearGradientBrush x:Key="Ember" StartPoint="0,0" EndPoint="1,1">
+    <GradientStop Color="#D2592A" Offset="0" /><GradientStop Color="#CB3D62" Offset="0.5" /><GradientStop Color="#7548E0" Offset="1" />
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="EmberDeep" StartPoint="0,0" EndPoint="1,1">
+    <GradientStop Color="#C2416B" Offset="0" /><GradientStop Color="#7548E0" Offset="1" />
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="AccentGlow" StartPoint="0,0" EndPoint="1,1">
+    <GradientStop Color="#4A64EE" Offset="0" /><GradientStop Color="#6A4FE6" Offset="1" />
+  </LinearGradientBrush>
+  <!-- Around the two color squares, the knob of a slider, and a button that has words on it -->
+  <SolidColorBrush x:Key="Rim" Color="#8A8AA0" />
+  <SolidColorBrush x:Key="KnobLine" Color="#8A8AA0" />
+  <SolidColorBrush x:Key="ButtonLine" Color="#BDBDCE" />
+  <!-- Lies faintly over what is under the mouse -->
+  <SolidColorBrush x:Key="Glow" Color="#14143C" />
+  <SolidColorBrush x:Key="Scroll" Color="#B4B4C6" />
+  <SolidColorBrush x:Key="ScrollOver" Color="#8A8AA0" />
+  <SolidColorBrush x:Key="ScrollDrag" Color="#6C6C84" />
+</ResourceDictionary>

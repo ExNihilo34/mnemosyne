@@ -26,11 +26,11 @@ public abstract record Option(string Label);
 
 public sealed record SliderOption(string Label, double Min, double Max, double Step, Func<double> Get, Action<double> Set, Func<double, string> Format, bool Curved = false, double? Home = null) : Option(Label);
 
-public sealed record CheckOption(string Label, Func<bool> Get, Action<bool> Set) : Option(Label);
+public sealed record CheckOption(string Label, Func<bool> Get, Action<bool> Set, string? Tip = null) : Option(Label);
 
 public sealed record ChoiceOption(string Label, IReadOnlyList<(string Id, string Name)> Choices, Func<string> Get, Action<string> Set, double Width = 0, bool Fonts = false) : Option(Label);
 
-public sealed record ButtonOption(string Label, Action Click, bool Primary = false, string? Tip = null) : Option(Label);
+public sealed record ButtonOption(string Label, Action Click, bool Primary = false, string? Tip = null, System.Windows.Media.Geometry? Icon = null) : Option(Label);
 
 public sealed class BrushOptions(double size)
 {
@@ -51,11 +51,17 @@ public sealed class BrushOptions(double size)
         new SliderOption("Hardness", 0, 1, 0.01, () => Hardness, v => Hardness = v, v => $"{v * 100:0}%"),
         new SliderOption("Opacity", 0.01, 1, 0.01, () => Opacity, v => Opacity = v, v => $"{v * 100:0}%", Home: 1),
     ];
+
+    public Option HardnessOption => List()[1];
 }
 
 public sealed class ToolSettings
 {
-    public readonly BrushOptions Brush = new(20), Eraser = new(40), Clone = new(40), Heal = new(40);
+    public readonly BrushOptions Brush = new(20), Eraser = new(40), Clone = new(40), Heal = new(40), Retouch = new(80) { Hardness = 0, Opacity = 0.4 };
+    public string RetouchEffect = "lighten";
+
+    // Move and Free Transform
+    public bool Snap = true, PickLayer;
 
     // Selection tools
     public string SelectShape = "rectangle";

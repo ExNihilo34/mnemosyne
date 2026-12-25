@@ -34,23 +34,33 @@ public sealed partial class MainWindow : Window, IShell
     readonly TransformTool transform;
     string beforeTransform = "move"; // the tool to go back to
     readonly Dictionary<string, RadioButton> toolButtons = [];
+    readonly List<WrapPanel> toolGroups = [];
+    readonly ColumnDefinition toolColumn = new();
 
     readonly Grid workspace = new() { ClipToBounds = true, AllowDrop = true, Background = Brushes.Transparent };
-    readonly TextBlock toolName = Ui.Words("", bold: true).Margin(14, 0, 14);
+    readonly TextBlock toolName = Ui.Words("", bold: true).Margin(8, 0, 14);
+    readonly Border toolSign = new() { Width = 28, Height = 28, CornerRadius = new CornerRadius(8), Background = Ui.Brush("Chosen"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock documentName = new TextBlock { FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }.Named("document-name"), documentState = new TextBlock { Margin = new Thickness(9, 0, 0, 0) }.Named("document-state");
+    readonly System.Windows.Shapes.Ellipse light = new() { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 1, 0, 0) };
     readonly StackPanel optionRow = new() { Orientation = Orientation.Horizontal };
     readonly TextBlock hint = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 14, 0) };
     readonly TextBlock message = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     readonly StackPanel zoomButtons;
     readonly TextBlock cursorText = Status2("status-cursor"), sizeText = Status2("status-size"), zoomText = Status2("status-zoom");
     readonly Border busyNote;
+    readonly Notice notice = new();
     readonly TextBlock busyText = Ui.Words("");
     readonly DispatcherTimer busyTimer;
     readonly Grid side = new() { Background = null };
     readonly ColumnDefinition sideColumn;
-    readonly Border colorBox, layersBox, aiBox;
+    readonly Border layersBox, aiBox;
     readonly ColorPanel colorPanel;
     readonly LayersPanel layersPanel;
     readonly AiPanel aiPanel;
+    readonly AdjustPanel adjustPanel;
+    readonly Border adjustBox;
+    readonly Dictionary<string, RadioButton> sideTabs = [];
+    readonly StackPanel tabs = new() { Orientation = Orientation.Horizontal };
     bool? wide;
 
     public Editor Editor { get; } = new();
@@ -67,13 +77,17 @@ public sealed partial class MainWindow : Window, IShell
         Title = $"Mnemosyne {Version}";
         Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Assets/mnemosyne.ico"));
         (MinWidth, MinHeight) = (900, 600);
-        FontFamily = new FontFamily("Segoe UI");
+        FontFamily = Ui.Font("Words");
         FontSize = 12;
         Background = Ui.Brush("App");
         Foreground = Ui.Brush("Text");
         UseLayoutRounding = true;
         AutomationProperties.SetAutomationId(this, "main");
-        Ui.DarkTitleBar(this);
+        Ui.Frame(this);
+        var windowButtons = Chrome.Buttons(this, () => fullScreen is not null, ToggleFullScreen, out listenToMaximize);
+        ShowChrome(true);
+        SourceInitialized += (_, _) => listenToMaximize();
+        StateChanged += (_, _) => KeepInside();
         PlaceWindow();
 
         View = new CanvasView(Editor);
@@ -91,7 +105,7 @@ public sealed partial class MainWindow : Window, IShell
         tools =
         [
             new MoveTool(this, () => Do("edit.transform")), new MarqueeTool(this), new LassoTool(this), new WandTool(this), new CropTool(this), new EyedropperTool(this),
-            new BrushTool(this, StrokeKind.Paint), new BrushTool(this, StrokeKind.Clone), new HealTool(this), new BrushTool(this, StrokeKind.Erase), new GradientTool(this), new BucketTool(this),
+            new BrushTool(this, StrokeKind.Paint), new BrushTool(this, StrokeKind.Clone), new HealTool(this), new RetouchTool(this), new BrushTool(this, StrokeKind.Erase), new GradientTool(this), new BucketTool(this),
             typeTool, new ShapeTool(this), new HandTool(this), new ZoomTool(this),
         ];
         transform = new TransformTool(this, () =>
@@ -103,11 +117,13 @@ public sealed partial class MainWindow : Window, IShell
         // ---------- layout ----------
         busyNote = new Border
         {
-            Background = Ui.Brush("Panel"), BorderBrush = Ui.Brush("InputLine"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 9, 14, 10), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 18, 0, 0), Visibility = Visibility.Collapsed, MinWidth = 180,
-            Child = Ui.Column(busyText, new ProgressBar { IsIndeterminate = true, Height = 3, Margin = new Thickness(0, 7, 0, 0), Foreground = Ui.Brush("Accent"), Background = Ui.Brush("Line"), BorderThickness = default }),
+            Background = Ui.Brush("Raised"), BorderBrush = Ui.Brush("InputLine"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(18, 11, 18, 13), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 18, 0, 0), Visibility = Visibility.Collapsed, MinWidth = 220,
+            Child = Ui.Column(busyText, new ProgressBar { IsIndeterminate = true }.Margin(0, 9)),
         }.Named("busy-note");
         welcome = MakeWelcome();
-        foreach (var e in new UIElement[] { View, View.Overlay, typing, welcome, busyNote }) workspace.Children.Add(e);
+        foreach (var e in new UIElement[] { View, View.Overlay, typing, MakeRulers(View, View.Overlay, typing), welcome, busyNote, MakeSelectionBar(), notice, MakePill(), new RoundFrame() }) workspace.Children.Add(e);
+        notice.LostKeys += () => View.Focus();
+        View.PreviewMouseDown += (_, _) => notice.Hide(); // working on, so it is out of the way
         workspace.Drop += OnDrop;
         workspace.DragOver += (_, e) =>
         {
@@ -115,55 +131,85 @@ public sealed partial class MainWindow : Window, IShell
             e.Handled = true;
         };
 
-        var optionBar = Ui.Table("Auto Auto *", "*", toolName.Named("options-tool").At(), optionRow.At(0, 1), hint.Named("options-hint").At(0, 2));
-        optionBar.Background = Ui.Brush("Bar");
+        var optionBar = Ui.Table("Auto Auto Auto *", "42", toolSign.At(), toolName.Named("options-tool").At(0, 1), optionRow.At(0, 2), hint.Named("options-hint").At(0, 3));
         hint.Foreground = Ui.Brush("Dim");
         optionRow.Named("options-controls");
 
-        var toolBar = new StackPanel { Margin = new Thickness(0, 6, 0, 6) };
+        var toolBar = new StackPanel { Margin = new Thickness(0, 6, 0, 6), HorizontalAlignment = HorizontalAlignment.Center };
         foreach (var t in tools)
         {
+            // Thin lines between the three kinds: choosing, painting, and the rest.
+            if (t.Id is "move" or "brush" or "text")
+            {
+                toolGroups.Add(new WrapPanel());
+                if (t.Id != "move") toolBar.Children.Add(new Border { Height = 1, Background = Ui.Brush("InputLine"), Margin = new Thickness(5, 5, 5, 5) });
+                toolBar.Children.Add(toolGroups[^1]);
+            }
             var b = new RadioButton { Style = Ui.Style("ToolBtn"), GroupName = "tools", Content = Icons.Draw(Icons.Tools[t.Id], 19), ToolTip = $"{t.Name} ({t.Key})" }.Named("tool-" + t.Id, t.Name);
             b.Checked += (_, _) => SelectTool(t.Id);
             toolButtons[t.Id] = b;
-            toolBar.Children.Add(b);
+            toolGroups[^1].Children.Add(b);
         }
 
         colorPanel = new ColorPanel(this, Palette);
         layersPanel = new LayersPanel(this, Do);
         aiPanel = new AiPanel(this, store, assistant, () => Do("ai.settings"));
-        RightClick(layersPanel.Rows, "edit.transform", "layer.effects", "layer.rename", "layer.duplicate", "layer.delete", "-", "mask.add=Add _Mask", "mask.onOff", "mask.delete=Delete Mas_k", "-", "layer.top", "layer.up", "layer.down", "layer.bottom", "-", "layer.mergeDown", "layer.flatten");
+        adjustPanel = new AdjustPanel(this);
+        foreach (var (id, name, content) in new (string, string, UIElement)[] { ("adjust", "Adjust", Ui.Words("Adjust")), ("ai", "AI Assistant", Ui.Line(Icons.Paint(Icons.Spark, "Ember", 15), Ui.Words("AI").Margin(5))) })
+        {
+            var tab = new RadioButton { Style = Ui.Style("TabBtn"), GroupName = "side", Content = content }.Named("tab-" + id, name, id == "ai" ? "AI Assistant: say what you want (Ctrl+/)" : "Looks and adjustments you can change any time");
+            tab.Checked += (_, _) => ShowSide(id);
+            sideTabs[id] = tab;
+            tabs.Children.Add(tab);
+        }
+        RightClick(layersPanel.Rows, "edit.transform", "layer.effects", "layer.rename", "layer.duplicate", "layer.delete", "-", "mask.add=Add _Mask", "mask.onOff", "mask.delete=Delete Mas_k", "-", "layer.clip", "layer.top", "layer.up", "layer.down", "layer.bottom", "-", "layer.mergeDown", "layer.flatten");
         RightClick(View, "edit.undo", "-", "edit.cut", "edit.copy", "edit.paste", "edit.transform", "-", "select.all=Select _All", "select.none", "select.inverse=_Invert Selection", "select.crop", "layer.viaCopy", "-", "view.fit", "view.actual");
-        (colorBox, layersBox, aiBox) = (Box(colorPanel), Box(layersPanel), Box(aiPanel));
+        // Without an AI set up, the looks and adjustments are the more useful thing to see first.
+        sidePart = AiIsSetUp ? "ai" : "adjust";
+        (layersBox, adjustBox, aiBox) = (Box(layersPanel), Box(adjustPanel), Box(aiPanel));
 
-        sideColumn = new ColumnDefinition { Width = new GridLength(store.Current.PanelWidth), MinWidth = 260 };
-        var splitter = new GridSplitter { Width = 5, HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.Transparent, Focusable = false, Cursor = Cursors.SizeWE, ToolTip = "Drag to make the panels wider or narrower" };
+        sideColumn = new ColumnDefinition { Width = new GridLength(store.Current.PanelWidth + Gap), MinWidth = 260 + Gap };
+        var splitter = new GridSplitter { Width = Gap, HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.Transparent, Focusable = false, Cursor = Cursors.SizeWE, ToolTip = "Drag to make the panels wider or narrower" };
         ToolTipService.SetInitialShowDelay(splitter, 900);
-        splitter.DragCompleted += (_, _) => store.Update(s => s with { PanelWidth = wide == true ? sideColumn.ActualWidth / 2 : sideColumn.ActualWidth });
+        splitter.DragCompleted += (_, _) => store.Update(s => s with { PanelWidth = wide == true ? sideColumn.ActualWidth / 2 - Gap : sideColumn.ActualWidth - Gap });
         var middle = new Grid();
-        middle.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(46) });
+        middle.ColumnDefinitions.Add(toolColumn);
         middle.ColumnDefinitions.Add(new ColumnDefinition { MinWidth = 300 });
         middle.ColumnDefinitions.Add(sideColumn);
-        middle.Children.Add(new Border { Background = Ui.Brush("Bar"), Child = new ScrollViewer { Content = toolBar, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false } }.Named("toolbar", "Tools"));
+        middle.Margin = new Thickness(Gap, 0, Gap, 0);
+        var toolIsland = Island(Ui.Table("*", "* Auto", new ScrollViewer { Content = toolBar, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false }.At(), colorPanel.At(1))).Margin(0, 0, Gap).Named("toolbar", "Tools");
+        middle.Children.Add(toolIsland);
         middle.Children.Add(workspace.At(0, 1));
         middle.Children.Add(side.At(0, 2));
         middle.Children.Add(splitter.At(0, 2));
 
         zoomText.Margin = new Thickness(0);
-        zoomButtons = Ui.Line(
+        zoomButtons = Ui.Line(MakeCompareButton().Margin(0, 0, 6),
             Ui.IconButton("zoom-out", "Zoom out", "Zoom out (Ctrl+-)", Icons.Minus, () => Do("view.zoomOut"), 11),
             new Button { Style = Ui.Style("IconBtn"), Width = 52, Content = zoomText }.Named("zoom-actual", "Actual pixels", "How big you see the picture. Click for its actual size (Ctrl+1).").On(() => Do("view.actual")),
             Ui.IconButton("zoom-in", "Zoom in", "Zoom in (Ctrl+=)", Icons.Plus, () => Do("view.zoomIn"), 11),
             Ui.IconButton("zoom-fit", "Fit on screen", "Show the whole picture (Ctrl+0)", Icons.Fit, () => Do("view.fit"), 12));
-        foreach (Button b in zoomButtons.Children) (b.Height, b.Focusable) = (21, false);
-        var status = Ui.Table("* Auto", "*", message.Margin(12).Named("status").At(), Ui.Line(cursorText, sizeText, zoomButtons).Margin(0, 0, 8).At(0, 1));
-        status.Background = Ui.Brush("Bar");
+        foreach (Button b in zoomButtons.Children) (b.Height, b.Focusable) = (24, false);
+        var status = Ui.Table("Auto * Auto", "*", light.At(), message.Margin(9).Named("status").At(0, 1), Ui.Line(cursorText, sizeText, zoomButtons.Margin(12)).Margin(0, 0, 8).At(0, 2));
         AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
         foreach (var t in new[] { cursorText, sizeText, zoomText }) t.Foreground = Ui.Brush("Dim");
 
-        static Border Edge(UIElement child, double top, double bottom) => new() { Child = child, BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(0, top, 0, bottom) };
         menu = MakeMenu();
-        var root = Ui.Table("*", "Auto 38 * 25", Edge(new Border { Background = Ui.Brush("Bar"), Child = menu }, 0, 1).At(0), Edge(optionBar, 0, 1).At(1), middle.At(2), Edge(status, 1, 0).At(3));
+        menu.VerticalAlignment = VerticalAlignment.Center;
+        System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(menu, true);
+        var logo = new Image { Source = new BitmapImage(new Uri("pack://application:,,,/Assets/icon.png")), Width = 20, Height = 20, Margin = new Thickness(16, 0, 6, 0) };
+        RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
+        documentState.Foreground = Ui.Brush("Gold");
+        var document = new DockPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 16, 0) };
+        DockPanel.SetDock(documentState, Dock.Right);
+        document.Children.Add(documentState);
+        document.Children.Add(documentName);
+        var titleBar = Ui.Table("Auto Auto * Auto Auto", TitleHeight.ToString(), logo.At(), menu.At(0, 1), document.At(0, 2), MakeSearchButton().At(0, 3), windowButtons.At(0, 4));
+        var optionIsland = Island(optionBar).Margin(Gap, 0, Gap, Gap);
+        root = Ui.Table("*", "Auto Auto * Auto", titleBar.At(0), optionIsland.At(1), middle.At(2), status.At(3));
+        status.Height = 32;
+        around = [toolIsland, optionIsland, side, splitter, status];
+        around[^1].IsVisibleChanged += (_, _) => middle.Margin = new Thickness(Gap, 0, Gap, alone ? Gap : 0);
         Content = root;
 
         // ---------- joining it all together ----------
@@ -185,7 +231,11 @@ public sealed partial class MainWindow : Window, IShell
         PreviewKeyUp += OnKeyUp;
         PreviewMouseDown += (_, _) => altUsed |= Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
         PreviewMouseWheel += (_, _) => altUsed |= Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
-        Deactivated += (_, _) => View.SpaceHeld = false;
+        Deactivated += (_, _) =>
+        {
+            View.SpaceHeld = false;
+            Compare(false);
+        };
         AddHandler(MouseLeftButtonUpEvent, new MouseButtonEventHandler(ReturnFocus), true);
         Closing += OnClosing;
         Closed += (_, _) =>
@@ -196,7 +246,6 @@ public sealed partial class MainWindow : Window, IShell
         autosave = new DispatcherTimer(DispatcherPriority.Background);
         autosave.Tick += async (_, _) => await Autosave();
         ApplyPreferences();
-        ArrangePanels();
         toolButtons["move"].IsChecked = true;
         UpdateDocumentState();
         Status("Ready");
@@ -210,7 +259,32 @@ public sealed partial class MainWindow : Window, IShell
         };
     }
 
-    static Border Box(UIElement child) => new() { Background = Ui.Brush("Panel"), Child = child };
+    const double Gap = 8, TitleHeight = 42;
+    readonly Grid root;
+
+    /// <summary>A panel with round corners that floats on the dark window.</summary>
+    static Border Island(UIElement child) => new() { Background = Ui.Brush("Panel"), BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Child = child };
+
+    static Border Box(UIElement child) => Island(child);
+
+    readonly Action listenToMaximize;
+
+    /// <summary>Our own title bar, with the menus in it. Full screen has no frame at all.</summary>
+    void ShowChrome(bool on)
+    {
+        if (on)
+        {
+            Chrome.Apply(this, TitleHeight * size, resize: true);
+            listenToMaximize();
+        }
+        else System.Windows.Shell.WindowChrome.SetWindowChrome(this, null);
+        KeepInside();
+    }
+
+    void KeepInside()
+    {
+        if (root is not null) root.Margin = Chrome.Overhang(this);
+    }
 
     // ---------- layout ----------
 
@@ -233,44 +307,96 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>On a very wide screen the AI Assistant gets a column of its own, so all panels are tall.</summary>
     void ArrangePanels()
     {
-        bool now = ActualWidth >= 2000;
-        if (now == wide) return;
+        if (ActualWidth > 0)
+        {
+            double fits = Look.Fit(ActualWidth, ActualHeight, MinWidth, MinHeight);
+            if (fits != size)
+            {
+                size = fits;
+                root.LayoutTransform = size == 1 ? Transform.Identity : new ScaleTransform(size, size);
+                View.Enlarged = size;
+                if (fullScreen is null) ShowChrome(true);
+            }
+        }
+        // In a low window the tools stand side by side, so none of them is out of reach.
+        bool low = ActualHeight / size < 748;
+        foreach (var g in toolGroups) g.Width = low ? 74 : 37;
+        toolWidth = (low ? 88 : 50) + Gap;
+        searchWords.Visibility = ActualWidth / size < 1200 ? Visibility.Collapsed : Visibility.Visible;
+        FitOptions();
+        bool now = ActualWidth / size >= 2000;
+        if (now != wide) ArrangeSide(now);
+        ArrangeAround();
+    }
+
+    double toolWidth, sideWidth, size = 1; // size: how much bigger than normal everything but the picture is
+
+    /// <summary>The columns at both sides, or no columns when only the picture is shown.</summary>
+    void ArrangeAround()
+    {
+        toolColumn.Width = new GridLength(alone ? 0 : toolWidth);
+        if (alone && sideColumn.MinWidth > 0) (sideWidth, sideLimits, sideColumn.MinWidth, sideColumn.Width) = (sideColumn.Width.Value, sideColumn.MinWidth, 0, new GridLength(0));
+        else if (!alone && sideColumn.MinWidth == 0) (sideColumn.MinWidth, sideColumn.Width) = (sideLimits, new GridLength(sideWidth));
+    }
+
+    double sideLimits;
+
+    void ArrangeSide(bool now)
+    {
         wide = now;
         side.Children.Clear();
         side.RowDefinitions.Clear();
         side.ColumnDefinitions.Clear();
         double one = store.Current.PanelWidth;
-        foreach (var b in new[] { colorBox, layersBox, aiBox }) b.Margin = new Thickness(1, 0, 0, 1);
-        side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        foreach (var b in new[] { layersBox, adjustBox, aiBox }) b.Margin = new Thickness(Gap, 0, 0, 0);
         side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 120 });
         if (now)
         {
             side.ColumnDefinitions.Add(new ColumnDefinition());
             side.ColumnDefinitions.Add(new ColumnDefinition());
+            side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1.4, GridUnitType.Star), MinHeight = 200 });
             Grid.SetRowSpan(aiBox, 2);
             aiBox.At(0, 1);
-            sideColumn.Width = new GridLength(one * 2);
-            (sideColumn.MinWidth, sideColumn.MaxWidth) = (520, 1200);
+            adjustBox.Margin(Gap, Gap);
+            sideColumn.Width = new GridLength((one + Gap) * 2);
+            (sideColumn.MinWidth, sideColumn.MaxWidth) = (520 + 2 * Gap, 1200 + 2 * Gap);
         }
         else
         {
             double layers = Math.Clamp(store.Current.LayersShare, 0.15, 0.85);
-            side.RowDefinitions[1].Height = new GridLength(layers, GridUnitType.Star);
+            side.RowDefinitions[0].Height = new GridLength(layers, GridUnitType.Star);
             side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1 - layers, GridUnitType.Star), MinHeight = 200 });
             Grid.SetRowSpan(aiBox, 1);
-            aiBox.At(2);
-            sideColumn.Width = new GridLength(one);
-            (sideColumn.MinWidth, sideColumn.MaxWidth) = (260, 600);
+            aiBox.At(1);
+            foreach (var b in new[] { adjustBox, aiBox }) b.Margin(Gap, Gap);
+            sideColumn.Width = new GridLength(one + Gap);
+            (sideColumn.MinWidth, sideColumn.MaxWidth) = (260 + Gap, 600 + Gap);
         }
-        side.Background = Ui.Brush("Line"); // shows as thin lines between the panels
-        side.Children.Add(colorBox.At());
-        side.Children.Add(layersBox.At(1));
+        side.Children.Add(layersBox.At());
+        side.Children.Add(adjustBox.At(1));
         side.Children.Add(aiBox);
+        ShowSide(sidePart);
         if (now) return;
-        var divider = new GridSplitter { Height = 6, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top, ResizeDirection = GridResizeDirection.Rows, ResizeBehavior = GridResizeBehavior.PreviousAndCurrent, Background = Brushes.Transparent, Focusable = false, Cursor = Cursors.SizeNS, ToolTip = "Drag to give the layers or the assistant more room" }.Named("panel-divider", "Divider between Layers and AI Assistant");
+        var divider = new GridSplitter { Height = Gap, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top, ResizeDirection = GridResizeDirection.Rows, ResizeBehavior = GridResizeBehavior.PreviousAndCurrent, Background = Brushes.Transparent, Focusable = false, Cursor = Cursors.SizeNS, ToolTip = "Drag to give the layers or the assistant more room" }.Named("panel-divider", "Divider between Layers and AI Assistant");
         ToolTipService.SetInitialShowDelay(divider, 900);
-        divider.DragCompleted += (_, _) => store.Update(s => s with { LayersShare = Math.Round(layersBox.ActualHeight / (layersBox.ActualHeight + aiBox.ActualHeight), 3) });
-        side.Children.Add(divider.At(2));
+        divider.DragCompleted += (_, _) => store.Update(s => s with { LayersShare = Math.Round(layersBox.ActualHeight / (layersBox.ActualHeight + Math.Max(adjustBox.ActualHeight, aiBox.ActualHeight)), 3) });
+        side.Children.Add(divider.At(1));
+    }
+
+    string sidePart = "ai";
+
+    bool AiIsSetUp => store.Current.AiProvider == "local" ? store.Current.LocalModel.Length > 0 : store.HasApiKey;
+
+    /// <summary>The Adjust panel and the AI Assistant share a place, with tabs. On a very wide screen both are always there.</summary>
+    void ShowSide(string part)
+    {
+        sidePart = part;
+        (adjustPanel.Lead.Child, aiPanel.Lead.Child) = (null, null);
+        if (wide == true) (adjustPanel.Lead.Child, aiPanel.Lead.Child) = (adjustPanel.Title, aiPanel.Title);
+        else (part == "ai" ? aiPanel.Lead : adjustPanel.Lead).Child = tabs;
+        adjustBox.Visibility = wide == true || part == "adjust" ? Visibility.Visible : Visibility.Collapsed;
+        aiBox.Visibility = wide == true || part == "ai" ? Visibility.Visible : Visibility.Collapsed;
+        sideTabs[part].IsChecked = true;
     }
 
     // ---------- tools and their options ----------
@@ -283,6 +409,7 @@ public sealed partial class MainWindow : Window, IShell
         toolButtons[id].IsChecked = true;
         if (View.Tool == tool) return;
         View.SetTool(tool);
+        ShowSelectionBar();
         RefreshOptions();
     }
 
@@ -290,10 +417,28 @@ public sealed partial class MainWindow : Window, IShell
     {
         var tool = ActiveTool;
         toolName.Text = tool.Name;
+        toolSign.Child = Icons.Paint(Icons.Tools[Icons.Tools.ContainsKey(tool.Id) ? tool.Id : "move"], "Link", 17);
         ShowHint();
         optionRow.Children.Clear();
         optionUpdates.Clear();
+        optionSliders.Clear();
         foreach (var o in tool.Options) optionRow.Children.Add(MakeOption(o));
+        FitOptions();
+    }
+
+    readonly List<Slider> optionSliders = [];
+
+    /// <summary>When there is no room for all options of a tool, the sliders go. The boxes beside them do the same.</summary>
+    void FitOptions()
+    {
+        if (ActualWidth == 0) return;
+        foreach (var s in optionSliders) s.Visibility = Visibility.Visible;
+        var all = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        optionRow.Measure(all);
+        toolName.Measure(all);
+        if (optionRow.DesiredSize.Width + toolName.DesiredSize.Width + 80 <= ActualWidth / size) return;
+        foreach (var s in optionSliders) s.Visibility = Visibility.Collapsed;
+        optionRow.InvalidateMeasure();
     }
 
     readonly List<Action> optionUpdates = [];
@@ -317,6 +462,7 @@ public sealed partial class MainWindow : Window, IShell
     /// <summary>Finishes words being typed and Free Transform, because something else is about to happen.</summary>
     void FinishWork()
     {
+        Editor.KeepAdjustment();
         typeTool.Finish();
         if (!transform.Active) return;
         transform.Finish();
@@ -334,8 +480,9 @@ public sealed partial class MainWindow : Window, IShell
                 double To(double v) => o.Curved ? Math.Sqrt((v - o.Min) / (o.Max - o.Min)) : v;
                 double From(double p) => Math.Round((o.Curved ? o.Min + (o.Max - o.Min) * p * p : p) / o.Step) * o.Step;
                 var slider = new Slider { Minimum = To(o.Min), Maximum = To(o.Max), Width = 84 }.Named(id + "-slider", o.Label);
+                optionSliders.Add(slider);
                 (slider.SmallChange, slider.LargeChange) = o.Curved ? (0.01, 0.08) : (o.Step, (o.Max - o.Min) / 10);
-                var box = new TextBox { Width = 54, Padding = new Thickness(3, 2, 4, 2), TextAlignment = TextAlignment.Right }.Named(id, o.Label);
+                var box = new TextBox { Width = 56, Padding = new Thickness(6, 5, 7, 5), TextAlignment = TextAlignment.Right }.Named(id, o.Label);
                 bool busy = false;
                 void Show()
                 {
@@ -380,7 +527,7 @@ public sealed partial class MainWindow : Window, IShell
             }
             case CheckOption o:
             {
-                var box = new CheckBox { Content = o.Label, IsChecked = o.Get(), Margin = new Thickness(0, 0, 14, 0) }.Named(id, o.Label);
+                var box = new CheckBox { Content = o.Label, IsChecked = o.Get(), Margin = new Thickness(0, 0, 14, 0) }.Named(id, o.Label, o.Tip);
                 box.Click += (_, _) => o.Set(box.IsChecked == true);
                 return box;
             }
@@ -395,9 +542,10 @@ public sealed partial class MainWindow : Window, IShell
                 if (o.Fonts) Form.ShowFonts(box);
                 return Ui.Line(Ui.Words(o.Label).Margin(0, 0, 6), box).Margin(0, 0, 14);
             }
+            case ButtonOption { Icon: { } icon } o: return Ui.IconButton(id, o.Label, o.Tip ?? o.Label, icon, o.Click, 16).Margin(0, 0, 1);
             case ButtonOption o:
             {
-                var b = new Button { Content = o.Label, ToolTip = o.Tip, Padding = new Thickness(12, 2, 12, 3), MinHeight = 24, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center }.Named(id).On(o.Click);
+                var b = new Button { Content = o.Label, ToolTip = o.Tip, Padding = new Thickness(12, 2, 12, 3), MinHeight = 24, Margin = new Thickness(optionRow.Children.Count > 0 && optionRow.Children[^1] is Button { Content: Viewbox } ? 12 : 0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center }.Named(id).On(o.Click);
                 if (o.Primary) b.Style = Ui.Style("Primary");
                 return b;
             }
@@ -422,10 +570,22 @@ public sealed partial class MainWindow : Window, IShell
         message.Text = text;
         message.ToolTip = text.Length > 60 ? text : null;
         message.Foreground = Ui.Brush(problem ? "Danger" : "Text");
+        trouble = problem;
+        ShowLight();
+        if (alone) ShowPill(text); // the status bar is hidden then
     }
 
+    bool trouble;
+
+    /// <summary>The little light next to the message: green, gold while something is running, red after a problem.</summary>
+    void ShowLight() => light.Fill = Ui.Brush(Editor.Busy || fileWork is not null ? "Gold" : trouble ? "Danger" : "Good");
+
     /// <summary>For screen readers (and the tests): whether something is running, and the last step that was finished.</summary>
-    void TellProgress() => AutomationProperties.SetItemStatus(message, Editor.Busy ? $"Working on {Editor.BusyLabel}" : $"Ready. Last step: {Editor.History.UndoLabel ?? "none"}");
+    void TellProgress()
+    {
+        AutomationProperties.SetItemStatus(message, Editor.Busy ? $"Working on {Editor.BusyLabel}" : $"Ready. Last step: {Editor.History.UndoLabel ?? "none"}");
+        ShowLight();
+    }
 
     void ShowBusy()
     {
@@ -511,10 +671,25 @@ public sealed partial class MainWindow : Window, IShell
 
     void OnEditorChanged(Change change, IntRect area)
     {
+        if (View.Instead is not null) Compare(false);
+        if ((change & Change.Document) != 0)
+        {
+            ShowRulers();
+            KeepOriginal();
+            if (alone && Editor.Doc is null) OnlyPicture();
+        }
         if ((change & (Change.Title | Change.Document | Change.Size | Change.History)) != 0) UpdateDocumentState();
-        if ((change & (Change.Layers | Change.Document)) != 0) ShowMaskState();
+        if ((change & (Change.Layers | Change.Document)) != 0)
+        {
+            ShowMaskState();
+            // Clicking an adjustment brings its sliders. While the AI is at work, its answer stays in sight.
+            var now = Editor.Doc?.ActiveLayer;
+            if (now?.Id != lastActive && now?.Adjustment is not null && !assistant.Running) ShowSide("adjust");
+            lastActive = now?.Id;
+        }
     }
 
+    string? lastActive;
     (string Front, string Back)? otherColors; // the colors to go back to after working on a mask
 
     /// <summary>On a mask you paint with black and white, so the colors change along, and the hint says what they do.</summary>
@@ -539,7 +714,7 @@ public sealed partial class MainWindow : Window, IShell
 
     void ShowHint()
     {
-        string words = Editor.Doc?.MaskActive == true && ActiveTool.PaintsOnMask ? "You are working on the mask: black hides, white shows. X swaps them. To go back, click the layer's own picture." : ActiveTool.Hint;
+        string words = Editor.Doc?.MaskActive == true && ActiveTool.PaintsOnMask ? Editor.Doc.ActiveLayer.Adjustment is null ? "You are working on the mask: black hides, white shows. X swaps them. To go back, click the layer's own picture." : "Paint where this adjustment works: white shows it, black hides it. X swaps them." : ActiveTool.Hint;
         if (hint.Text != words) (hint.Text, hint.ToolTip) = (words, words);
     }
 
@@ -547,6 +722,7 @@ public sealed partial class MainWindow : Window, IShell
     {
         var d = Editor.Doc;
         Title = d is null ? $"Mnemosyne {Version}" : $"{(d.Dirty ? "* " : "")}{d.Name} - Mnemosyne {Version}";
+        (documentName.Text, documentState.Text) = (d?.Name ?? "", d is { Dirty: true } ? "Not saved" : "");
         TellProgress();
         sizeText.Text = d is null ? "" : $"{d.Width} x {d.Height} px";
         welcome.Visibility = d is null ? Visibility.Visible : Visibility.Collapsed;
@@ -576,6 +752,8 @@ public sealed partial class MainWindow : Window, IShell
     void ApplyPreferences()
     {
         var s = store.Current;
+        Look.Size = s.Size / 100.0;
+        ArrangePanels();
         Editor.History.Configure(s.UndoSteps, s.UndoMemoryMB * 1024L * 1024);
         autosave.Stop();
         if (s.AutosaveMinutes <= 0) return;

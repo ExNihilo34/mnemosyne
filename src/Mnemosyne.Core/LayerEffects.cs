@@ -196,7 +196,7 @@ public sealed partial class Editor
 {
     void AddEffectCommands(Dictionary<string, Func<Args, JsonObject?>> h) => h["set_layer_effects"] = a =>
     {
-        var l = Target(a);
+        var l = WithPixels(Target(a));
         var e = new LayerEffects
         {
             OutlineWidth = a.Num("outline_width", 0), OutlineColor = a.Text("outline_color") ?? "#ffffff",

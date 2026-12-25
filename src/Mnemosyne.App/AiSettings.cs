@@ -183,7 +183,7 @@ public sealed class AiSettings : Dialog
     {
         var p = Ui.Column(Ui.Words(title, size: 14, bold: true).Margin(0, 0, 0, 6));
         foreach (var e in parts) p.Children.Add(e.Margin(0, p.Children.Count > 1 ? 9 : 0));
-        return new Border { Background = Ui.Brush("Bar"), BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 10, 14, 13), Child = p, Margin = new Thickness(0, 0, 0, 10) };
+        return new Border { Background = Ui.Brush("Bar"), BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 10, 14, 13), Child = p, Margin = new Thickness(0, 0, 0, 10) };
     }
 
     static FrameworkElement Labeled(string label, FrameworkElement box) => Ui.Column(Ui.Words(label).Margin(0, 0, 0, 4), box);

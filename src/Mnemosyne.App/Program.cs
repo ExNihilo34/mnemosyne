@@ -49,7 +49,9 @@ public static class Program
 
         var app = new App();
         app.InitializeComponent();
-        var window = new MainWindow(new SettingsStore(folder));
+        var store = new SettingsStore(folder);
+        Look.Load(app, store.Current.Look);
+        var window = new MainWindow(store);
         app.DispatcherUnhandledException += (_, e) =>
         {
             window.Trouble(e.Exception);
@@ -62,6 +64,7 @@ public static class Program
         app.Run(window);
         only.Dispose(); // the next one may start now
         if (window.StartAfterwards is { } next) Process.Start(new ProcessStartInfo(next) { UseShellExecute = false })?.Dispose();
+        else if (window.StartAgain) Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false })?.Dispose();
         return 0;
     }
 

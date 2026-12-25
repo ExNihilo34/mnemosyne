@@ -168,8 +168,14 @@ public class PhotoshopTests
     public void Clipped_layers_only_show_on_the_layer_below()
     {
         var d = Read(new L("Shape", (10, 10, 10, 10), [0, 0, 255, 255]), Red with { Name = "Clipped", Clipped = true }, Red with { Name = "Clipped too", Clipped = true, Mask = (0, 0, 15, 30, 0, 0, 255) });
-        Assert.Equal((0, 255, 255, 0), (d.Layers[1].Shown.Pixel(9, 15).A, d.Layers[1].Shown.Pixel(10, 15).A, d.Layers[1].Shown.Pixel(19, 15).A, d.Layers[1].Shown.Pixel(20, 15).A));
-        Assert.Equal((255, 0), (d.Layers[2].Shown.Pixel(14, 15).A, d.Layers[2].Shown.Pixel(15, 15).A));
+        Assert.Equal((false, true, true), (d.Layers[0].Clipped, d.Layers[1].Clipped, d.Layers[2].Clipped));
+        var all = d.Composite();
+        Assert.Equal((0, 255, 255, 0), (all.Pixel(9, 15).A, all.Pixel(10, 15).A, all.Pixel(19, 15).A, all.Pixel(20, 15).A));
+        Near((255, 0, 0, 255), all.Pixel(15, 15));
+        d.Layers[1].Visible = false;
+        all = d.Composite(); // now only the masked one covers the blue shape
+        Near((255, 0, 0, 255), all.Pixel(14, 15));
+        Near((0, 0, 255, 255), all.Pixel(15, 15));
         Assert.Equal(255, d.Layers[1].Pixels.Pixel(0, 0).A); // nothing is lost, only hidden
     }
 

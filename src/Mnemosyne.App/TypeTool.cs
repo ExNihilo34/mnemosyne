@@ -162,6 +162,7 @@ public sealed class TypeTool : Tool
         double left = at.X / View.Dpi - (style.Align == "center" ? box.Width / 2 : style.Align == "right" ? box.Width - 2 : 2);
         Canvas.SetLeft(box, left);
         Canvas.SetTop(box, at.Y / View.Dpi + wanted - baseline);
+        View.Overlay.InvalidateVisual(); // the dashed frame grows with the words
     }
 
     /// <summary>The bar above the picture (or the color) changed while typing.</summary>

@@ -17,14 +17,16 @@ public class Dialog : Window
     public static int OpenCount { get; private set; }
 
     readonly StackPanel buttons = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-    readonly DockPanel frame = new() { Margin = new Thickness(18, 14, 18, 16) };
+    readonly DockPanel frame = new() { Margin = new Thickness(22, 2, 22, 20) };
     protected Border Body { get; } = new();
 
     public Dialog(Window owner, string title, double width)
     {
         Owner = owner;
         Title = title;
-        Width = width;
+        var screen = SystemParameters.WorkArea;
+        double size = Look.Fit(screen.Width, screen.Height, width + 40, 620);
+        Width = width * size;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
@@ -35,11 +37,19 @@ public class Dialog : Window
         FontSize = owner.FontSize;
         UseLayoutRounding = true;
         MaxHeight = Math.Max(400, SystemParameters.WorkArea.Height - 40);
-        Ui.DarkTitleBar(this);
+        Ui.Frame(this);
+        const double top = 50;
+        Chrome.Apply(this, top * size, resize: false);
+        SourceInitialized += (_, _) => InvalidateMeasure(); // without the title bar of Windows the window is a little smaller
         DockPanel.SetDock(buttons, Dock.Bottom);
         frame.Children.Add(buttons.Margin(0, 16));
         frame.Children.Add(Body);
-        Content = frame;
+        var close = Chrome.CloseButton(this, "window-close");
+        (close.Height, close.VerticalAlignment) = (38, VerticalAlignment.Top);
+        var head = new TextBlock { Text = title, FontFamily = Ui.Font("Titles"), FontSize = 17, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(22, 4, 8, 0) };
+        Content = Ui.Table("* Auto", $"{top} *", head.At(), close.At(0, 1), frame.At(1, 0, 2));
+        if (size > 1) ((FrameworkElement)Content).LayoutTransform = new ScaleTransform(size, size);
+        Motion.FadeIn(frame);
         AutomationProperties.SetAutomationId(this, "dialog");
         PreviewKeyDown += (_, e) =>
         {
@@ -138,83 +148,56 @@ public sealed record WordsField(string Id, string Label, string Value, string Hi
 public sealed record NoteField(string Text) : Field("note", "");
 
 /// <summary>Something special, like the curve. Get may give null for "not a setting".</summary>
-public sealed record CustomField(string Id, Func<Form, FrameworkElement> Build, Func<JsonNode?> Get, Action? Reset = null) : Field(Id, "");
+public sealed record CustomField(string Id, Func<FieldList, FrameworkElement> Build, Func<JsonNode?> Get, Action? Reset = null, Action<JsonNode>? Set = null) : Field(Id, "");
 
-/// <summary>A dialog made from a list of settings.</summary>
-public sealed class Form : Dialog
+/// <summary>A list of settings with their sliders and boxes. Dialogs and the Adjust panel are both made of it.</summary>
+public sealed class FieldList : StackPanel
 {
     readonly IReadOnlyList<Field> fields;
+    readonly string prefix;
     readonly Dictionary<string, Func<JsonNode?>> get = [];
-    readonly Dictionary<string, Action<double>> setNumber = [];
-    readonly Dictionary<string, Action<string>> setChoice = [];
+    readonly Dictionary<string, Action<JsonNode>> set = [];
     readonly List<Action> reset = [];
-    readonly TextBlock problem = Ui.Words("", color: "Danger").Margin(0, 10);
     bool quiet = true;
-    bool ok;
 
-    /// <summary>Called after every change, with the name of the changed setting.</summary>
-    public Action<JsonObject, string>? OnChange { get; set; }
+    /// <summary>After every change by the person, with the name of the setting.</summary>
+    public event Action<string>? Changed;
 
-    public Form(Window owner, string title, IReadOnlyList<Field> fields, string okLabel = "OK", double width = 360, bool canReset = false) : base(owner, title, width)
+    /// <param name="prefix">Starts the names that tests and screen readers use.</param>
+    public FieldList(IReadOnlyList<Field> fields, string prefix = "field-", double gap = 12)
     {
-        this.fields = fields;
-        var list = new StackPanel();
-        foreach (var f in fields) list.Children.Add(Build(f).Margin(0, list.Children.Count == 0 ? 0 : 12));
-        problem.Visibility = Visibility.Collapsed;
-        list.Children.Add(problem);
-        Body.Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list, Focusable = false };
-        if (canReset) AddLeft(new Button { Content = "Reset" }.Named("dialog-reset", tip: "Put every setting back").On(ResetAll));
-        AddButton("Cancel", Close);
-        AddButton(okLabel, Finish, main: true);
+        (this.fields, this.prefix) = (fields, prefix);
+        foreach (var f in fields) Children.Add(Build(f).Margin(0, Children.Count == 0 ? 0 : gap));
         quiet = false;
-        Loaded += (_, _) => FirstBox(list)?.Focus();
     }
 
-    static Control? FirstBox(DependencyObject parent)
+    public void Tell(string id)
     {
-        foreach (var c in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
-        {
-            if (c is TextBox t)
-            {
-                t.SelectAll();
-                return t;
-            }
-            if (c is ComboBox or CheckBox) return (Control)c;
-            if (FirstBox(c) is { } found) return found;
-        }
-        return null;
+        if (!quiet) Changed?.Invoke(id);
     }
 
-    public void Changed(string id)
+    /// <summary>Shows another value without telling anyone.</summary>
+    public void Set(string id, JsonNode value)
     {
-        if (quiet) return;
-        problem.Visibility = Visibility.Collapsed;
-        if (OnChange is { } tell && Read() is { } v) tell(v, id);
-    }
-
-    public void SetNumber(string id, double value)
-    {
+        if (!set.TryGetValue(id, out var show)) return;
         quiet = true;
-        setNumber[id](value);
+        show(value);
         quiet = false;
     }
 
-    public void SetChoice(string id, string value)
-    {
-        quiet = true;
-        setChoice[id](value);
-        quiet = false;
-    }
+    /// <summary>What a number box says now, allowed or not. Null when it is no number.</summary>
+    public double? NumberIn(string id) => get[id]()?.GetValue<double>();
 
-    void ResetAll()
+    public void ResetAll()
     {
         quiet = true;
         foreach (var r in reset) r();
         quiet = false;
-        Changed("");
+        Tell("");
     }
 
-    JsonObject? Read(bool complain = false)
+    /// <summary>All settings, or null when one of them is not allowed.</summary>
+    public JsonObject? Read(Action<string>? complain = null)
     {
         var o = new JsonObject();
         foreach (var f in fields)
@@ -222,38 +205,17 @@ public sealed class Form : Dialog
             var v = get[f.Id]();
             if (f is NumberField n && (v is null || v.GetValue<double>() < n.Min || v.GetValue<double>() > n.Max))
             {
-                if (complain) Complain($"{n.Label}: type a number from {n.Min:0.##} to {n.Max:0.##}.");
+                complain?.Invoke($"{n.Label}: type a number from {n.Min:0.##} to {n.Max:0.##}.");
                 return null;
             }
             if (f is WordsField { Required: true } w && string.IsNullOrWhiteSpace(v?.GetValue<string>()))
             {
-                if (complain) Complain($"{w.Label}: please type something here.");
+                complain?.Invoke($"{w.Label}: please type something here.");
                 return null;
             }
             if (v is not null) o[f.Id] = v;
         }
         return o;
-    }
-
-    void Complain(string text)
-    {
-        problem.Text = text;
-        problem.Visibility = Visibility.Visible;
-        AutomationProperties.SetLiveSetting(problem, AutomationLiveSetting.Assertive);
-    }
-
-    void Finish()
-    {
-        if (Read(complain: true) is null) return;
-        ok = true;
-        Close();
-    }
-
-    /// <summary>Shows the form. Null when it was cancelled.</summary>
-    public JsonObject? Ask()
-    {
-        ShowDialog();
-        return ok ? Read() : null;
     }
 
     static string Show(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
@@ -267,8 +229,8 @@ public sealed class Form : Dialog
         {
             case NumberField f:
             {
-                var box = new TextBox { Text = Show(f.Value), Width = f.Slide ? 58 : double.NaN, TextAlignment = f.Slide ? TextAlignment.Right : TextAlignment.Left }.Named("field-" + f.Id, f.Label);
-                var slider = f.Slide ? new Slider { Minimum = f.Min, Maximum = f.Max, Value = f.Value, SmallChange = f.Step, LargeChange = Math.Max(f.Step, (f.Max - f.Min) / 20) }.Named("slide-" + f.Id, f.Label) : null;
+                var box = new TextBox { Text = Show(f.Value), Width = f.Slide ? 58 : double.NaN, TextAlignment = f.Slide ? TextAlignment.Right : TextAlignment.Left }.Named(prefix + f.Id, f.Label);
+                var slider = f.Slide ? new Slider { Minimum = f.Min, Maximum = f.Max, Value = f.Value, SmallChange = f.Step, LargeChange = Math.Max(f.Step, (f.Max - f.Min) / 20) }.Named((prefix == "field-" ? "slide-" : prefix + "slide-") + f.Id, f.Label) : null;
                 bool busy = false;
                 box.TextChanged += (_, _) =>
                 {
@@ -278,7 +240,7 @@ public sealed class Form : Dialog
                         slider.Value = Math.Clamp(v, f.Min, f.Max);
                         busy = false;
                     }
-                    if (!busy) Changed(f.Id);
+                    if (!busy) Tell(f.Id);
                 };
                 box.PreviewKeyDown += (_, e) =>
                 {
@@ -296,10 +258,10 @@ public sealed class Form : Dialog
                         busy = true;
                         box.Text = Show(Math.Round(slider.Value / f.Step) * f.Step);
                         busy = false;
-                        Changed(f.Id);
+                        Tell(f.Id);
                     };
                 get[f.Id] = () => Number(box.Text) is { } v ? v : null;
-                setNumber[f.Id] = v => box.Text = Show(v);
+                set[f.Id] = v => box.Text = Show(v.GetValue<double>());
                 reset.Add(() => box.Text = Show(f.Value));
                 slider?.BackOnDoubleClick(() => box.Text = Show(f.Value));
                 if (slider is null) return Ui.Column(Ui.Words(f.Label).Margin(0, 0, 0, 4), box);
@@ -316,23 +278,23 @@ public sealed class Form : Dialog
             }
             case CheckField f:
             {
-                var box = new CheckBox { Content = f.Label, IsChecked = f.Value }.Named("field-" + f.Id, f.Label);
-                box.Click += (_, _) => Changed(f.Id);
+                var box = new CheckBox { Content = f.Label, IsChecked = f.Value }.Named(prefix + f.Id, f.Label);
+                box.Click += (_, _) => Tell(f.Id);
                 get[f.Id] = () => box.IsChecked == true;
                 reset.Add(() => box.IsChecked = f.Value);
                 return box;
             }
             case ChoiceField f:
             {
-                var box = Choice(f.Choices, f.Value, _ => Changed(f.Id)).Named("field-" + f.Id, f.Label);
+                var box = Form.Choice(f.Choices, f.Value, _ => Tell(f.Id)).Named(prefix + f.Id, f.Label);
                 get[f.Id] = () => (string)box.SelectedValue;
-                setChoice[f.Id] = v => box.SelectedValue = v;
+                set[f.Id] = v => box.SelectedValue = v.GetValue<string>();
                 reset.Add(() => box.SelectedValue = f.Value);
                 return Ui.Column(Ui.Words(f.Label).Margin(0, 0, 0, 4), box);
             }
             case WordsField f:
             {
-                var box = new TextBox { Text = f.Value, Tag = f.Hint }.Named("field-" + f.Id, f.Label);
+                var box = new TextBox { Text = f.Value, Tag = f.Hint }.Named(prefix + f.Id, f.Label);
                 if (f.Lines > 1)
                 {
                     box.TextWrapping = TextWrapping.Wrap;
@@ -340,7 +302,7 @@ public sealed class Form : Dialog
                     box.VerticalContentAlignment = VerticalAlignment.Top;
                     box.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
                 }
-                box.TextChanged += (_, _) => Changed(f.Id);
+                box.TextChanged += (_, _) => Tell(f.Id);
                 get[f.Id] = () => box.Text;
                 reset.Add(() => box.Text = f.Value);
                 return Ui.Column(Ui.Words(f.Label).Margin(0, 0, 0, 4), box);
@@ -351,10 +313,78 @@ public sealed class Form : Dialog
             case CustomField f:
                 get[f.Id] = f.Get;
                 if (f.Reset is not null) reset.Add(f.Reset);
+                if (f.Set is not null) set[f.Id] = f.Set;
                 return f.Build(this);
             default:
                 throw new InvalidOperationException("Unknown field");
         }
+    }
+}
+
+/// <summary>A dialog made from a list of settings.</summary>
+public sealed class Form : Dialog
+{
+    readonly FieldList list;
+    readonly TextBlock problem = Ui.Words("", color: "Danger").Margin(0, 10);
+    bool ok;
+
+    /// <summary>Called after every change, with the name of the changed setting.</summary>
+    public Action<JsonObject, string>? OnChange { get; set; }
+
+    public Form(Window owner, string title, IReadOnlyList<Field> fields, string okLabel = "OK", double width = 360, bool canReset = false) : base(owner, title, width)
+    {
+        list = new FieldList(fields);
+        list.Changed += id =>
+        {
+            problem.Visibility = Visibility.Collapsed;
+            if (OnChange is { } tell && list.Read() is { } v) tell(v, id);
+        };
+        problem.Visibility = Visibility.Collapsed;
+        Body.Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = Ui.Column(list, problem), Focusable = false };
+        if (canReset) AddLeft(new Button { Content = "Reset" }.Named("dialog-reset", tip: "Put every setting back").On(list.ResetAll));
+        AddButton("Cancel", Close);
+        AddButton(okLabel, Finish, main: true);
+        Loaded += (_, _) => FirstBox(list)?.Focus();
+    }
+
+    public void Changed(string id) => list.Tell(id);
+    public void SetNumber(string id, double value) => list.Set(id, value);
+    public void SetChoice(string id, string value) => list.Set(id, value);
+
+    void Complain(string text)
+    {
+        problem.Text = text;
+        problem.Visibility = Visibility.Visible;
+        AutomationProperties.SetLiveSetting(problem, AutomationLiveSetting.Assertive);
+    }
+
+    void Finish()
+    {
+        if (list.Read(Complain) is null) return;
+        ok = true;
+        Close();
+    }
+
+    /// <summary>Shows the form. Null when it was cancelled.</summary>
+    public JsonObject? Ask()
+    {
+        ShowDialog();
+        return ok ? list.Read() : null;
+    }
+
+    static Control? FirstBox(DependencyObject parent)
+    {
+        foreach (var c in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
+        {
+            if (c is TextBox t)
+            {
+                t.SelectAll();
+                return t;
+            }
+            if (c is ComboBox or CheckBox) return (Control)c;
+            if (FirstBox(c) is { } found) return found;
+        }
+        return null;
     }
 
     public static ComboBox Choice(IEnumerable<(string Id, string Name)> choices, string value, Action<string> changed)
@@ -420,15 +450,15 @@ public sealed class Info : Dialog
 
     static readonly (string Group, (string Keys, string What)[] Rows)[] shortcuts =
     [
-        ("Files", [("Ctrl+N", "New image"), ("Ctrl+O", "Open"), ("Ctrl+S", "Save"), ("Ctrl+Shift+S", "Save As (choose .mnem to keep layers)")]),
-        ("Edit", [("Ctrl+Z", "Undo"), ("Ctrl+Shift+Z or Ctrl+Y", "Redo"), ("Ctrl+Alt+Z", "Undo History"), ("Ctrl+X / C / V", "Cut / Copy / Paste"), ("Delete", "Clear the selected area"), ("Alt+Backspace", "Fill with foreground color"), ("Ctrl+Backspace", "Fill with background color")]),
-        ("Tools", [("V", "Move"), ("M", "Marquee"), ("L", "Lasso"), ("W", "Magic Wand"), ("C", "Crop"), ("I", "Eyedropper"), ("B", "Brush"), ("S", "Clone Stamp"), ("J", "Healing Brush"), ("E", "Eraser"), ("G", "Gradient"), ("K", "Paint Bucket"), ("T", "Type"), ("U", "Shape"), ("H", "Hand"), ("Z", "Zoom"), ("[ and ]", "Smaller / bigger brush"), ("Shift+click", "Straight line with a brush"), ("X", "Swap the two colors"), ("D", "Black and white colors")]),
+        ("Files", [("Ctrl+N", "New image"), ("Ctrl+O", "Open"), ("Ctrl+S", "Save"), ("Ctrl+Shift+S", "Save As (choose .mnem to keep layers)"), ("Ctrl+Shift+E", "Export a copy to share")]),
+        ("Edit", [("Ctrl+Z", "Undo"), ("Ctrl+Shift+Z or Ctrl+Y", "Redo"), ("Ctrl+Alt+Z", "Undo History"), ("Ctrl+X / C / V", "Cut / Copy / Paste"), ("Shift+Delete", "Remove what is selected and fill the place"), ("Delete", "Clear the selected area"), ("Alt+Backspace", "Fill with foreground color"), ("Ctrl+Backspace", "Fill with background color")]),
+        ("Tools", [("V", "Move"), ("M", "Marquee"), ("L", "Lasso"), ("W", "Magic Wand"), ("C", "Crop"), ("I", "Eyedropper"), ("B", "Brush"), ("S", "Clone Stamp"), ("J", "Healing Brush"), ("O", "Retouch Brush"), ("E", "Eraser"), ("G", "Gradient"), ("K", "Paint Bucket"), ("T", "Type"), ("U", "Shape"), ("H", "Hand"), ("Z", "Zoom"), ("[ and ]", "Smaller / bigger brush"), ("Shift+click", "Straight line with a brush"), ("X", "Swap the two colors"), ("D", "Black and white colors")]),
         ("Free Transform", [("Ctrl+T", "Resize, turn or mirror the active layer, or what is selected on it"), ("Shift on a corner", "Stretch freely instead of keeping the shape"), ("Shift while turning", "Turn in steps of 15 degrees"), ("Alt", "Resize around the middle"), ("Enter or Esc", "Apply or cancel")]),
         ("Crop", [("C, then drag", "Choose the area to keep"), ("Shift", "Keep it square"), ("Arrow keys", "Move the frame by 1 pixel (Shift: 10)"), ("Enter or Esc", "Crop or cancel")]),
-        ("Selections", [("Ctrl+A", "Select all"), ("Ctrl+D", "Deselect"), ("Ctrl+Shift+I", "Inverse"), ("Shift+F6", "Feather"), ("Shift while selecting", "Add to the selection"), ("Alt while selecting", "Subtract from it")]),
-        ("Layers", [("Ctrl+Shift+N", "New layer"), ("Ctrl+J", "Layer via Copy"), ("Ctrl+Shift+J", "Layer via Cut"), ("Ctrl+E", "Merge Down"), ("Shift+click a mask", "Turn the mask off or on"), ("Ctrl+] / Ctrl+[", "Bring forward / Send backward"), ("Ctrl+Shift+] / [", "Bring to front / Send to back")]),
+        ("Selections", [("Ctrl+A", "Select all"), ("Ctrl+D", "Deselect"), ("Ctrl+Shift+I", "Inverse"), ("Ctrl+Alt+R", "Grow, shrink, smooth or soften the edge"), ("Shift+F6", "Feather"), ("Ctrl+click a layer's picture", "Select what is on that layer"), ("Shift while selecting", "Add to the selection"), ("Alt while selecting", "Subtract from it")]),
+        ("Layers", [("Ctrl+Shift+N", "New layer"), ("Ctrl+J", "Layer via Copy"), ("Ctrl+Shift+J", "Layer via Cut"), ("Ctrl+Alt+G", "Clip to the layer below, or release"), ("Ctrl+E", "Merge Down"), ("Shift+click a mask", "Turn the mask off or on"), ("Ctrl+] / Ctrl+[", "Bring forward / Send backward"), ("Ctrl+Shift+] / [", "Bring to front / Send to back")]),
         ("Image", [("Ctrl+Shift+A", "Light and Color"), ("Ctrl+L", "Levels"), ("Ctrl+M", "Curves"), ("Ctrl+U", "Hue/Saturation"), ("Ctrl+I", "Invert"), ("Ctrl+Shift+U", "Desaturate"), ("Ctrl+Shift+L", "Auto Tone"), ("Ctrl+Alt+I", "Image Size"), ("Ctrl+Alt+C", "Canvas Size")]),
-        ("View", [("Ctrl+= / Ctrl+-", "Zoom in / out"), ("Ctrl+0", "Fit on screen"), ("Ctrl+1", "Actual pixels"), ("Space+drag", "Move around"), ("Ctrl+mouse wheel", "Zoom"), ("F11", "Full screen")]),
+        ("View", [("Ctrl+= / Ctrl+-", "Zoom in / out"), ("Ctrl+0", "Fit on screen"), ("Ctrl+1", "Actual pixels"), ("Space+drag", "Move around"), ("Ctrl+mouse wheel", "Zoom"), ("Ctrl+F", "Search for any command or tool"), ("F", "Only the picture, and back"), ("F11", "Full screen"), ("Ctrl+R", "Rulers. Drag from one to put a guide line on the picture"), ("Hold \\", "See how it was when you opened it")]),
         ("AI", [("Ctrl+/", "Ask the AI Assistant"), ("Ctrl+K", "AI Settings")]),
         ("Other", [("Double-click a slider", "Put it back"), ("Ctrl+,", "Preferences"), ("F1", "Getting Started"), ("Ctrl+F1", "This list")]),
     ];
@@ -449,40 +479,33 @@ public sealed class Info : Dialog
 
     public static void GettingStarted(Window owner)
     {
-        var page = new StackPanel();
-        (string, string)[] steps =
+        (System.Windows.Media.Geometry Icon, string What, string How)[] cards =
         [
-            ("Start", "File > New, or open a photo (or drag one onto the window)."),
-            ("Pick a tool", "on the left. The bar at the top shows its settings and a tip."),
-            ("Layers", "(right) keep things separate. Make a new one before trying something, so it's easy to undo or hide."),
-            ("Hide parts", "of a layer with its mask (the button with the dot). Paint with black to hide and with white to bring back."),
-            ("Improve a photo", "with Image > Light and Color, cut it to size with the Crop tool (C), and paint over spots with the Healing Brush (J)."),
-            ("Select", "an area (Marquee, Lasso or Magic Wand) to change only that part."),
-            ("Undo", "anything with Ctrl+Z, or jump back several steps with Edit > Undo History."),
-            ("Save", "with Ctrl+S. Choose \"Mnemosyne project (.mnem)\" to keep layers and editable text; PNG or JPG for sharing."),
+            (Icons.Picture, "Start", "Open a photo, drop one on the window, or make a new image. Pick a tool on the left; the bar at the top shows what it can do."),
+            (Icons.Sliders, "Make a photo better", "Click a look in the Adjust panel, then move its sliders. The photo itself never changes, so you can go back any time."),
+            (Icons.Tools["heal"], "Remove something", "Select it and press Remove on the small bar. For spots and wires, paint over them with the Healing Brush (J)."),
+            (Icons.Tools["wand"], "Cut something out", "Try Image > Remove Background first. Or select it, press To new layer, and hide the layer below."),
+            (Icons.Copy, "Work in layers", "Keep things apart on layers, so you can move or hide each one. Ctrl+Alt+G shows a photo only inside the words or shape below it."),
+            (Icons.Folder, "Save and share", "Ctrl+S saves a project that keeps your layers. Ctrl\u2060+\u2060Shift\u2060+\u2060E makes a JPG or PNG to share, and shows how big the file gets."),
+            (Icons.Refresh, "Nothing is final", "Ctrl+Z takes back any step. Edit > Undo History jumps back several at once. Hold \\ to see how the photo was."),
+            (Icons.Spark, "Ask the AI", "Say what you want: \"make the photo warmer\" or \"draw a cabin in the snow\". Set it up in AI > AI Settings, with Claude or a free model on this computer."),
         ];
-        int n = 1;
-        foreach (var (what, rest) in steps) page.Children.Add(Row($"{n++}.", what, rest));
-        page.Children.Add(Ui.Words("Ask the AI", size: 14, bold: true).Margin(0, 10, 0, 6));
-        page.Children.Add(Row("•", "Type", "in the AI Assistant box, e.g. \"draw a cozy cabin in the snow\", \"make the photo warmer\" or \"remove the background\"."));
-        page.Children.Add(Row("•", "Set it up", "in AI > AI Settings: a Claude API key, a free local model (Ollama or LM Studio), or let the Claude desktop app drive Mnemosyne."));
-        page.Children.Add(Row("•", "Undo", "works on the AI too: everything it does for one request is one Ctrl+Z, and its drawings go on their own layer."));
-        page.Children.Add(Ui.Words("Press F1 any time to see this again, or Ctrl+F1 for all keyboard shortcuts.", "Help").Margin(0, 10));
-        new Info(owner, "Getting Started", page, 540).ShowDialog();
-
-        static FrameworkElement Row(string mark, string what, string rest)
-        {
-            var words = new TextBlock { TextWrapping = TextWrapping.Wrap, LineHeight = 18 };
-            words.Inlines.Add(new Bold(new Run(what)));
-            words.Inlines.Add(" " + rest);
-            return Ui.Table("20 *", "Auto", new TextBlock { Text = mark, LineHeight = 18, Foreground = Ui.Brush("Dim") }.At(), words.At(0, 1)).Margin(0, 0, 0, 6);
-        }
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(-5, 0, -5, 0) };
+        foreach (var (icon, what, how) in cards)
+            grid.Children.Add(new Border
+            {
+                Background = Ui.Brush("Raised"), BorderBrush = Ui.Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(13, 11, 13, 13), Margin = new Thickness(5),
+                Child = Ui.Table("34 *", "Auto", new Border { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = Icons.Paint(icon, icon == Icons.Spark ? "Ember" : "Link", 20) }.At(),
+                    Ui.Column(Ui.Words(what, bold: true), new TextBlock { Text = how, TextWrapping = TextWrapping.Wrap, LineHeight = 18, Foreground = Ui.Brush("Dim") }.Margin(0, 3)).At(0, 1)),
+            });
+        var page = Ui.Column(grid, Ui.Words("Can't find something? Ctrl+F searches everything. F1 brings this back, and Ctrl+F1 lists all keys.", "Help").Margin(0, 10));
+        new Info(owner, "Getting Started", page, 720).ShowDialog();
     }
 
     /// <summary>The list of steps. Clicking one goes back (or forward) to it.</summary>
     public static void UndoHistory(Window owner, Editor editor)
     {
-        var list = new StackPanel();
+        var list = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
         var page = Ui.Column(Ui.Words("Click a step to go back (or forward) to it.", "Help").Margin(0, 0, 0, 8), list);
         var window = new Info(owner, "Undo History", page, 400);
         window.Loaded += (_, _) => Fill();
@@ -510,8 +533,8 @@ public sealed class Info : Dialog
                 }));
                 if (current) b.Dispatcher.BeginInvoke(() =>
                 {
-                    b.BringIntoView();
                     b.Focus();
+                    b.BringIntoView(new Rect(0, -8, b.ActualWidth, b.ActualHeight + 16)); // with its ring, and a bit of the steps around it
                 }, System.Windows.Threading.DispatcherPriority.Loaded);
             }
         }

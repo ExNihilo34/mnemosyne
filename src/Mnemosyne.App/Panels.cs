@@ -12,17 +12,16 @@ using SkiaSharp;
 
 namespace Mnemosyne.App;
 
-/// <summary>The two color squares.</summary>
+/// <summary>The two color squares, at the foot of the tool bar.</summary>
 public sealed class ColorPanel : Border
 {
     readonly Button front, back;
-    readonly TextBlock code = Ui.Words("", "Help");
 
     public ColorPanel(Window owner, Palette palette)
     {
         Button Swatch(string id, string name, Action click) => new Button
         {
-            Width = 34, Height = 34, Template = SwatchLook(), FocusVisualStyle = Ui.Style("FocusRing"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+            Width = 26, Height = 26, Template = SwatchLook(), FocusVisualStyle = Ui.Style("FocusRing"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
         }.Named(id, name, name + " (click to change)").On(click);
 
         front = Swatch("swatch-fg", "Foreground color", () =>
@@ -32,13 +31,14 @@ public sealed class ColorPanel : Border
         back = Swatch("swatch-bg", "Background color", () =>
         {
             if (ColorDialog.Pick(owner, "Background color", palette.Background) is { } c) palette.Set(background: c);
-        }).Margin(20, 14);
-        var squares = new Grid { Width = 58, Height = 50, Children = { back, front } };
-        var swap = Ui.IconButton("swap-colors", "Swap the two colors", "Swap the two colors (X)", Icons.Swap, palette.Swap, 15);
-        var words = Ui.Column(code, Ui.Words("X swaps, D resets", "Help"));
-        words.VerticalAlignment = VerticalAlignment.Center;
-        Child = Ui.Column(Ui.Words("COLOR", "PanelTitle").Margin(0, 0, 0, 8), Ui.Line(squares, swap.Margin(6), words.Margin(8)));
-        Padding = new Thickness(12, 10, 12, 10);
+        }).Margin(12, 12);
+        var squares = new Grid { Width = 40, Height = 40, Children = { back, front } };
+        var swap = Ui.IconButton("swap-colors", "Swap the two colors", "Swap the two colors (X)", Icons.Swap, palette.Swap, 13);
+        (swap.Height, swap.Focusable) = (20, true);
+        Child = Ui.Column(swap, squares.Margin(0, 3));
+        HorizontalAlignment = HorizontalAlignment.Center;
+        Padding = new Thickness(0, 4, 0, 8);
+        this.Named("color-panel", "Color");
         palette.Changed += () => Show(palette);
         Show(palette);
     }
@@ -46,14 +46,14 @@ public sealed class ColorPanel : Border
     static ControlTemplate SwatchLook()
     {
         var border = new FrameworkElementFactory(typeof(Border));
-        border.SetValue(BorderBrushProperty, Brushes.White);
-        border.SetValue(BorderThicknessProperty, new Thickness(2));
-        border.SetValue(CornerRadiusProperty, new CornerRadius(4));
+        border.SetValue(BorderBrushProperty, Ui.Brush("Rim"));
+        border.SetValue(BorderThicknessProperty, new Thickness(1.5));
+        border.SetValue(CornerRadiusProperty, new CornerRadius(8));
         border.SetValue(BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
         var edge = new FrameworkElementFactory(typeof(Border));
-        edge.SetValue(BorderBrushProperty, Brushes.Black);
-        edge.SetValue(BorderThicknessProperty, new Thickness(1));
-        edge.SetValue(CornerRadiusProperty, new CornerRadius(5));
+        edge.SetValue(BorderBrushProperty, Ui.Brush("Panel")); // keeps the two squares apart
+        edge.SetValue(BorderThicknessProperty, new Thickness(2));
+        edge.SetValue(CornerRadiusProperty, new CornerRadius(10));
         edge.AppendChild(border);
         return new ControlTemplate(typeof(Button)) { VisualTree = edge };
     }
@@ -66,7 +66,8 @@ public sealed class ColorPanel : Border
             return new SolidColorBrush(Color.FromRgb(k.Red, k.Green, k.Blue));
         }
         (front.Background, back.Background) = (Of(p.Foreground), Of(p.Background));
-        code.Text = p.Foreground;
+        front.ToolTip = $"Foreground color: {p.Foreground}. Click to change it. X swaps the two, D makes them black and white.";
+        back.ToolTip = $"Background color: {p.Background}. Click to change it.";
         AutomationProperties.SetHelpText(front, p.Foreground);
         AutomationProperties.SetHelpText(back, p.Background);
     }
@@ -78,7 +79,7 @@ public sealed class LayersPanel : DockPanel
     readonly IShell shell;
     readonly Action<string> act;
     readonly ListBox list = new ListBox().Named("layer-list", "Layers");
-    readonly TextBlock none = Ui.Words("No image open.", "Help").Margin(12, 6);
+    readonly TextBlock none = Ui.Words("No image open.", "Help").Margin(14, 4);
     readonly ComboBox blend;
     readonly Slider opacity;
     readonly TextBox percent;
@@ -100,6 +101,7 @@ public sealed class LayersPanel : DockPanel
         public required TextBlock Words { get; init; }
         public required Border Badge { get; init; }
         public required Border Dressed { get; init; }
+        public required System.Windows.Shapes.Path Hook { get; init; }
         public required Grid Holder { get; init; }
         public int Version = -1;
         public bool Shown = true;
@@ -117,14 +119,14 @@ public sealed class LayersPanel : DockPanel
             Ui.IconButton("layer-down", "Send backward", "Send backward (Ctrl+[)", Icons.Down, () => act("layer.down")),
             Ui.IconButton("layer-delete", "Delete layer", "Delete layer", Icons.Trash, () => act("layer.delete")),
         ];
-        var head = Ui.Table("* Auto", "Auto", Ui.Words("LAYERS", "PanelTitle").At(), Ui.Line([.. actions]).At(0, 1)).Margin(12, 8, 8, 6);
+        var head = Ui.Table("* Auto", "Auto", Ui.Words("Layers", "PanelTitle").At(), Ui.Line([.. actions]).At(0, 1)).Margin(14, 8, 8, 6);
 
         blend = Form.Choice(BlendModes.All.Select(m => (m.Id, m.Name)), "normal", v =>
         {
             if (!filling && Active is { } l && v != l.BlendMode) _ = shell.Run("set_layer_blend_mode", new JsonObject { ["layer_id"] = l.Id, ["blend_mode"] = v });
         }).Named("layer-blend", "Blend mode", "Blend mode: how the active layer mixes with the layers below");
         opacity = new Slider { Maximum = 100, SmallChange = 1, LargeChange = 10, MinWidth = 60 }.Named("layer-opacity-slider", "Opacity", "Opacity of the active layer");
-        percent = new TextBox { Width = 44, TextAlignment = TextAlignment.Right }.Named("layer-opacity", "Opacity in percent", "Opacity of the active layer, in percent");
+        percent = new TextBox { Width = 46, Padding = new Thickness(6, 5, 7, 5), TextAlignment = TextAlignment.Right }.Named("layer-opacity", "Opacity in percent", "Opacity of the active layer, in percent");
         // The picture follows the slider at once; the step in Undo is made when you let go.
         opacity.ValueChanged += (_, _) =>
         {
@@ -152,7 +154,7 @@ public sealed class LayersPanel : DockPanel
             shell.View.Focus();
             e.Handled = true;
         };
-        var props = Ui.Column(blend, Ui.Table("Auto * Auto Auto", "Auto", Ui.Words("Opacity").At(), opacity.Margin(8, 0, 8).At(0, 1), percent.At(0, 2), Ui.Words("%").Margin(4).At(0, 3)).Margin(0, 6)).Margin(12, 0, 12, 6);
+        var props = Ui.Column(blend, Ui.Table("Auto * Auto Auto", "Auto", Ui.Words("Opacity").At(), opacity.Margin(8, 0, 8).At(0, 1), percent.At(0, 2), Ui.Words("%", color: "Dim").Margin(5).At(0, 3)).Margin(0, 8)).Margin(14, 0, 14, 8);
 
         SetDock(head, Dock.Top);
         SetDock(props, Dock.Top);
@@ -350,8 +352,8 @@ public sealed class LayersPanel : DockPanel
         var thumb = new Image { Stretch = Stretch.Uniform, Width = 40, Height = 30 };
         RenderOptions.SetBitmapScalingMode(thumb, BitmapScalingMode.HighQuality);
         var words = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-        var badge = new Border { Background = Ui.Brush("Accent"), CornerRadius = new CornerRadius(3), Padding = new Thickness(5, 1, 5, 1), Child = new TextBlock { Text = "T", Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 11 }, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Text layer: click its words with the Type tool to edit" };
-        var dressed = new Border { Background = Ui.Brush("Input"), BorderBrush = Ui.Brush("InputLine"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), Padding = new Thickness(4, 0, 4, 1), Margin = new Thickness(6, 0, 0, 0), Child = new TextBlock { Text = "fx", FontStyle = FontStyles.Italic, FontSize = 11 }, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, ToolTip = "Has an outline or a shadow. Click to change it." }.Named("effects-" + id, "Outline and shadow");
+        var badge = new Border { Background = Ui.Brush("Accent"), CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 1, 5, 1), Child = new TextBlock { Text = "T", Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 11 }, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Text layer: click its words with the Type tool to edit" };
+        var dressed = new Border { Background = Ui.Brush("Input"), BorderBrush = Ui.Brush("InputLine"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 0, 5, 1), Margin = new Thickness(6, 0, 0, 0), Child = new TextBlock { Text = "fx", FontStyle = FontStyles.Italic, FontSize = 11 }, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, ToolTip = "Has an outline or a shadow. Click to change it." }.Named("effects-" + id, "Outline and shadow");
         dressed.MouseLeftButtonUp += async (_, e) =>
         {
             e.Handled = true;
@@ -361,6 +363,12 @@ public sealed class LayersPanel : DockPanel
         };
         var thumbBox = new Border { Child = thumb, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(1), Background = Ui.Checker };
         thumb.Named("thumb-" + id, "Picture of the layer");
+        thumbBox.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
+            e.Handled = true; // Ctrl+click selects what is on the layer; Shift adds it, Alt takes it away
+            if (shell.Ready()) _ = shell.Run("select_layer_pixels", new JsonObject { ["layer_id"] = id, ["mode"] = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? "add" : Keyboard.Modifiers.HasFlag(ModifierKeys.Alt) ? "subtract" : "replace" });
+        };
         thumbBox.MouseLeftButtonDown += (_, _) =>
         {
             if (shell.Editor.Doc?.ActiveLayerId == id && !shell.Editor.Busy) shell.Editor.WorkOnMask(false);
@@ -377,8 +385,10 @@ public sealed class LayersPanel : DockPanel
             if (shell.Editor.Doc!.ActiveLayerId != id) await shell.Run("select_layer", new JsonObject { ["layer_id"] = id });
             act(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? "mask.onOff" : "mask.add");
         });
-        var holder = Ui.Table("30 50 Auto * Auto Auto", "34", eye.At(), thumbBox.At(0, 1), mask.At(0, 2), words.At(0, 3), badge.At(0, 4), dressed.At(0, 5));
-        var row = new Row { LayerId = id, Eye = eye, Thumb = thumb, ThumbBox = thumbBox, Mask = mask, MaskBox = maskBox, MaskThumb = maskThumb, MaskOff = maskOff, Words = words, Badge = badge, Dressed = dressed, Holder = holder, Content = holder, ToolTip = "Drag to move the layer up or down. Double-click the name to rename it (F2)." };
+        // Clipped layers stand a little to the right, with an arrow to the layer they show on.
+        var hook = new System.Windows.Shapes.Path { Data = Geometry.Parse("M8,0 H4 A3,3 0 0 0 1,3 V13 M-2,10 L1,13 L4,10"), Stroke = Ui.Brush("Link"), StrokeThickness = 1.5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(5, 2, 0, 0), IsHitTestVisible = false };
+        var holder = Ui.Table("32 52 Auto * Auto Auto", "34", eye.At(), hook.At(0, 1), thumbBox.At(0, 1), mask.At(0, 2), words.At(0, 3), badge.At(0, 4), dressed.At(0, 5));
+        var row = new Row { LayerId = id, Eye = eye, Thumb = thumb, ThumbBox = thumbBox, Mask = mask, MaskBox = maskBox, MaskThumb = maskThumb, MaskOff = maskOff, Words = words, Badge = badge, Dressed = dressed, Hook = hook, Holder = holder, Content = holder, ToolTip = "Drag to move the layer up or down. Double-click the name to rename it (F2)." };
         row.SetResourceReference(StyleProperty, typeof(ListBoxItem));
         ToolTipService.SetInitialShowDelay(row, 900);
         words.MouseLeftButtonDown += (_, e) =>
@@ -396,7 +406,11 @@ public sealed class LayersPanel : DockPanel
         r.Words.Foreground = Ui.Brush(l.Visible ? "Text" : "Off");
         r.Badge.Visibility = l.Text is null ? Visibility.Collapsed : Visibility.Visible;
         r.Dressed.Visibility = l.Effects is null ? Visibility.Collapsed : Visibility.Visible;
-        AutomationProperties.SetName(r, l.Name + (l.Visible ? "" : " (hidden)"));
+        bool clipped = Compositor.BaseOf(d.Layers, l) is not null;
+        r.Hook.Visibility = clipped ? Visibility.Visible : Visibility.Collapsed;
+        r.Holder.ColumnDefinitions[1].Width = new GridLength(clipped ? 70 : 52);
+        r.ThumbBox.Margin = new Thickness(clipped ? 18 : 0, 0, 0, 0);
+        AutomationProperties.SetName(r, l.Name + (l.Visible ? "" : " (hidden)") + (clipped ? " (clipped)" : ""));
         if (r.Eye.Content is null || r.Shown != l.Visible)
         {
             r.Eye.Content = Icons.Draw(l.Visible ? Icons.Eye : Icons.EyeOff, 17);
@@ -417,6 +431,14 @@ public sealed class LayersPanel : DockPanel
         }
         if (r.Version == l.Version) return;
         r.Version = l.Version;
+        if (l.Adjustment is { } change)
+        {
+            // It has no picture of its own, so it shows what kind of change it is.
+            r.ThumbBox.Background = Ui.Brush("Raised");
+            r.ThumbBox.Child = new Border { Width = 40, Height = 27, Child = Icons.Paint(AdjustPanel.Kind(change.Command).Icon, "Link", 17) };
+            AutomationProperties.SetHelpText(r, "Adjustment layer: " + change.Label);
+            return;
+        }
         Picture(r.Thumb, d, l);
     }
 
@@ -449,7 +471,7 @@ public sealed class LayersPanel : DockPanel
     void Rename(Row row)
     {
         if (shell.Editor.Doc?.FindLayer(row.LayerId) is not { } layer) return;
-        var box = new TextBox { Text = layer.Name, MaxLength = 80, Padding = new Thickness(3, 1, 3, 1) }.Named("layer-rename", "Layer name").At(0, 3);
+        var box = new TextBox { Text = layer.Name, MaxLength = 80, Padding = new Thickness(5, 3, 5, 3) }.Named("layer-rename", "Layer name").At(0, 3);
         row.Words.Visibility = Visibility.Collapsed;
         row.Holder.Children.Add(box);
         bool done = false;
@@ -493,6 +515,10 @@ public sealed class AiPanel : DockPanel
     readonly ComboBox provider;
     bool startOver;
 
+    /// <summary>The place at the top left: for its own title, or for the tabs when it shares its place.</summary>
+    public Border Lead { get; } = new();
+    public UIElement Title { get; }
+
     public AiPanel(IShell shell, SettingsStore store, Assistant assistant, Action openSettings)
     {
         (this.shell, this.store, this.assistant, this.openSettings) = (shell, store, assistant, openSettings);
@@ -501,20 +527,32 @@ public sealed class AiPanel : DockPanel
             store.Update(s => s with { AiProvider = v });
             ShowReadiness();
         }).Named("ai-provider", "Which AI to use", "Which AI to use");
-        var head = Ui.Table("* Auto", "Auto", Ui.Words("AI ASSISTANT", "PanelTitle").At(),
-            Ui.Line(provider, Ui.IconButton("ai-new-chat", "New chat", "New chat (forget this conversation)", Icons.Refresh, NewChat, 15).Margin(4), Ui.IconButton("ai-settings", "AI Settings", "AI Settings (Ctrl+K)", Icons.Gear, openSettings, 16)).At(0, 1)).Margin(12, 8, 8, 6);
-        scroll = new ScrollViewer { Content = log, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(12, 0, 8, 0), Focusable = false }.Named("ai-log", "Conversation");
+        Title = Ui.Line(Icons.Paint(Icons.Spark, "Ember", 18), Ui.Words("AI Assistant", "PanelTitle").Margin(8));
+        Lead.VerticalAlignment = VerticalAlignment.Center;
+        var head = Ui.Table("* Auto", "Auto", Lead.At(),
+            Ui.Line(provider, Ui.IconButton("ai-new-chat", "New chat", "New chat (forget this conversation)", Icons.Refresh, NewChat, 15).Margin(4), Ui.IconButton("ai-settings", "AI Settings", "AI Settings (Ctrl+K)", Icons.Gear, openSettings, 16)).At(0, 1)).Margin(10, 9, 6, 7);
+        scroll = new ScrollViewer { Content = log, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(14, 0, 10, 0), Focusable = false }.Named("ai-log", "Conversation");
         AutomationProperties.SetLiveSetting(log, AutomationLiveSetting.Polite);
-        input = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 62, VerticalContentAlignment = VerticalAlignment.Top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxLength = 20000, Tag = "Ask me to draw or change something, e.g. \"draw a sunset over the sea\"" }.Named("ai-input", "Ask the AI");
+        input = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 46, BorderThickness = default, Background = Brushes.Transparent, Padding = new Thickness(10, 8, 6, 0), VerticalContentAlignment = VerticalAlignment.Top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxLength = 20000, Tag = "Ask me to draw or change something" }.Named("ai-input", "Ask the AI");
         input.PreviewKeyDown += (_, e) =>
         {
             if (e.Key != Key.Enter || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
             e.Handled = true;
             Send();
         };
-        send = new Button { Content = "Send", Style = Ui.Style("Primary") }.Named("ai-send", tip: "Send (Enter). Shift+Enter starts a new line.").On(Send);
-        stop = new Button { Content = "Stop", Visibility = Visibility.Collapsed }.Named("ai-stop").On(assistant.Stop);
-        var form = Ui.Column(input, Ui.Table("* Auto", "Auto", state.At(), Ui.Line(stop, send).At(0, 1)).Margin(0, 8)).Margin(12, 8, 12, 12);
+        send = new Button { Content = "Send", Style = Ui.Style("PrimaryAi"), MinHeight = 28, Padding = new Thickness(16, 3, 16, 4) }.Named("ai-send", tip: "Send (Enter). Shift+Enter starts a new line.").On(Send);
+        stop = new Button { Content = "Stop", MinHeight = 28, Padding = new Thickness(16, 3, 16, 4), Visibility = Visibility.Collapsed }.Named("ai-stop").On(assistant.Stop);
+        // One box for the words and the button, which lights up as a whole while you type.
+        var form = new Border
+        {
+            Background = Ui.Brush("Input"), BorderBrush = Ui.Brush("InputLine"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Margin = new Thickness(10, 8, 10, 10), Cursor = Cursors.IBeam,
+            Child = Ui.Column(state.Margin(11, 7, 8, 0), Ui.Table("* Auto", "Auto", input.At(), Ui.Line(stop, send).At(0, 1)).Margin(0, 0, 6, 6)),
+        };
+        send.Cursor = stop.Cursor = Cursors.Arrow;
+        send.VerticalAlignment = stop.VerticalAlignment = VerticalAlignment.Bottom;
+        state.Visibility = Visibility.Collapsed;
+        form.MouseLeftButtonDown += (_, _) => input.Focus();
+        input.IsKeyboardFocusedChanged += (_, _) => form.BorderBrush = Ui.Brush(input.IsKeyboardFocused ? "Link" : "InputLine");
         SetDock(head, Dock.Top);
         SetDock(form, Dock.Bottom);
         Children.Add(head);
@@ -528,6 +566,13 @@ public sealed class AiPanel : DockPanel
     }
 
     public void FocusInput() => input.Focus();
+
+    /// <summary>Puts words in the box without sending them. What was already there stays.</summary>
+    public void Suggest(string words)
+    {
+        input.Text = input.Text.Trim().Length == 0 ? words : input.Text.TrimEnd() + "\n" + words;
+        input.CaretIndex = input.Text.Length;
+    }
 
     public void NewChat()
     {
@@ -549,10 +594,22 @@ public sealed class AiPanel : DockPanel
         log.Children.Clear();
         var s = store.Current;
         string name = s.AiProvider == "local" ? "Local AI" + (s.LocalModel.Length > 0 ? $" ({s.LocalModel})" : "") : "Claude";
-        if (s.AiProvider == "claude" && !store.HasApiKey) Add("note", "To use Claude, add your API key in AI Settings.", settings: true);
+        if (s.AiProvider == "claude" && !store.HasApiKey) Add("note", "To use Claude, add your API key.", settings: true);
         else if (s.AiProvider == "local" && s.LocalModel.Length == 0) Add("note", "To use a local model, start Ollama or LM Studio, then choose a model in AI Settings.", settings: true);
         else if (shell.Editor.Doc is null) Add("note", $"{name} is ready. Create or open an image, then ask for something to be drawn.");
-        else Add("note", $"{name} is ready. Try \"draw a sunset over the sea\" or \"add a red circle in the middle\".");
+        else
+        {
+            Add("note", $"{name} is ready. For example:");
+            var ideas = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+            foreach (string idea in new[] { "Draw a sunset", "Make it warmer", "Add a title", "Remove the background" })
+                ideas.Children.Add(new Button { Content = idea, Style = Ui.Style("ChipBtn") }.Named("idea-" + ideas.Children.Count, idea, "Puts these words in the box below, so you can change them before you send them").On(() =>
+                {
+                    input.Text = idea;
+                    input.CaretIndex = idea.Length;
+                    input.Dispatcher.BeginInvoke(DispatcherPriority.Background, FocusInput); // after the click has given the keyboard back to the picture
+                }));
+            log.Children.Add(new Message { Kind = "note", Child = ideas });
+        }
     }
 
     sealed class Message : Border
@@ -576,15 +633,16 @@ public sealed class AiPanel : DockPanel
             e.Handled = true;
         };
         var body = Ui.Column(words);
-        if (settings) body.Children.Add(new Button { Content = "Open AI Settings", HorizontalAlignment = HorizontalAlignment.Left }.Named("open-ai-settings").On(openSettings).Margin(0, 8));
+        if (settings) body.Children.Add(new Button { Content = "Open AI Settings", MinHeight = 28, Padding = new Thickness(12, 3, 12, 4), HorizontalAlignment = HorizontalAlignment.Left }.Named("open-ai-settings").On(openSettings).Margin(0, 8));
         bool small = kind is "step" or "failed";
         if (small) words.Text = (kind == "step" ? "✓ " : "✕ ") + text;
         log.Children.Add(new Message
         {
-            Kind = kind, Child = body, CornerRadius = new CornerRadius(6), Margin = new Thickness(kind == "user" ? 24 : 0, 0, 0, small ? 2 : 8), Padding = small ? new Thickness(4, 1, 4, 1) : new Thickness(10, 7, 10, 7),
+            Kind = kind, Child = body, CornerRadius = kind == "user" ? new CornerRadius(12, 12, 4, 12) : new CornerRadius(12, 12, 12, 4), Margin = new Thickness(kind == "user" ? 28 : 0, 0, 0, small ? 2 : 8), Padding = small ? new Thickness(4, 1, 4, 1) : new Thickness(12, 8, 12, 9),
             Background = kind switch { "user" => Ui.Brush("Chosen"), "assistant" => Ui.Brush("Hover"), "note" => Ui.Brush("Bar"), _ => Brushes.Transparent },
         });
-        scroll.ScrollToEnd();
+        if (kind == "note") scroll.ScrollToTop();
+        else scroll.ScrollToEnd();
     }
 
     async void Send()
@@ -641,5 +699,6 @@ public sealed class AiPanel : DockPanel
         input.Opacity = busy ? 0.6 : 1;
         provider.IsEnabled = !busy;
         state.Text = busy ? "Working..." : "";
+        state.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
     }
 }

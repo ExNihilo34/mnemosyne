@@ -5,7 +5,8 @@
 #   scripts\test.ps1 -Window -Program app\Mnemosyne.exe     the same, with this copy of the program
 #   scripts\test.ps1 -Window -Size 3440x1400               the same, with a window of this size
 #   scripts\test.ps1 -Window -Pictures <folder>             also saves pictures of the windows there
-param([switch]$Window, [string]$Program, [string]$Pictures, [string]$Size)
+#   scripts\test.ps1 -Window -Only Files,Work              only these groups (names below), after a small change
+param([switch]$Window, [string]$Program, [string]$Pictures, [string]$Size, [string[]]$Only)
 $root = Split-Path -Parent $PSScriptRoot
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:DOTNET_NOLOGO = '1'
@@ -34,17 +35,28 @@ $groups = [ordered]@{
   Tools2 = 'FullyQualifiedName~ToolTests&FullyQualifiedName!~ToolTests.Painting&FullyQualifiedName!~ToolTests.Fill'
   Menus1 = 'FullyQualifiedName~MenuTests.Commands'
   Menus2 = 'FullyQualifiedName~MenuTests.Layers_panel|FullyQualifiedName~MenuTests.Sizes'
+  Adjust1 = 'FullyQualifiedName~AdjustTests.Every'
+  Adjust2 = 'FullyQualifiedName~AdjustTests&FullyQualifiedName!~AdjustTests.Every'
   Menus3 = 'FullyQualifiedName~MenuTests&FullyQualifiedName!~MenuTests.Commands&FullyQualifiedName!~MenuTests.Layers_panel&FullyQualifiedName!~MenuTests.Sizes'
   Files  = 'FullyQualifiedName~UiTests.FileTests|FullyQualifiedName~ClosingTests.Dropped|FullyQualifiedName~ClosingTests.When'
   Slow   = 'FullyQualifiedName~ClosingTests.Closing|FullyQualifiedName~ClosingTests.Killed|FullyQualifiedName~QuickInput'
-  Rest   = 'FullyQualifiedName!~ToolTests&FullyQualifiedName!~MenuTests&FullyQualifiedName!~UiTests.FileTests&FullyQualifiedName!~ClosingTests&FullyQualifiedName!~QuickInput'
+  Work   = 'FullyQualifiedName~CropTests|FullyQualifiedName~UiTests.MaskTests|FullyQualifiedName~UiTests.TransformTests'
+  Move   = 'FullyQualifiedName~UiTests.MoveTests|FullyQualifiedName~UiTests.ExportTests|FullyQualifiedName~UiTests.ViewTests|FullyQualifiedName~UiTests.SearchTests|FullyQualifiedName~UiTests.RetouchTests|FullyQualifiedName~UiTests.SizeTests|FullyQualifiedName~UiTests.ClippingTests|FullyQualifiedName~UiTests.SelectionBarTests|FullyQualifiedName~UiTests.RulerTests|FullyQualifiedName~UiTests.KeyboardTests'
+  Rest   = 'FullyQualifiedName!~BigPicture&FullyQualifiedName!~UiTests.MoveTests&FullyQualifiedName!~UiTests.ExportTests&FullyQualifiedName!~UiTests.ViewTests&FullyQualifiedName!~UiTests.SearchTests&FullyQualifiedName!~UiTests.RetouchTests&FullyQualifiedName!~UiTests.SizeTests&FullyQualifiedName!~UiTests.ClippingTests&FullyQualifiedName!~UiTests.SelectionBarTests&FullyQualifiedName!~UiTests.RulerTests&FullyQualifiedName!~UiTests.KeyboardTests&FullyQualifiedName!~ToolTests&FullyQualifiedName!~MenuTests&FullyQualifiedName!~AdjustTests&FullyQualifiedName!~CropTests&FullyQualifiedName!~UiTests.MaskTests&FullyQualifiedName!~UiTests.TransformTests&FullyQualifiedName!~UiTests.FileTests&FullyQualifiedName!~ClosingTests&FullyQualifiedName!~QuickInput'
+  Speed  = 'FullyQualifiedName~BigPicture'
 }
+if ($Only) { $groups.Keys.Where({ $_ -notin $Only }) | ForEach-Object { $groups.Remove($_) } }
+$started = @()
 $running = foreach ($name in $groups.Keys) {
   $log = Join-Path $out "$name.log"
   $words = @("MnemosyneTests$name", 'dotnet', 'test', "`"$project`"", '-c', 'Release', '--no-build', '--filter', "`"$($groups[$name])`"", '--logger', '"console;verbosity=normal"')
-  [pscustomobject]@{ Name = $name; Log = $log; Process = Start-Process $hidden $words -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.errors" }
+  # The one that measures time runs alone, when the others are done.
+  if ($name -eq 'Speed') { foreach ($r in $started) { $null = $r.Process.WaitForExit(300000) } }
+  $one = [pscustomobject]@{ Name = $name; Log = $log; Process = Start-Process $hidden $words -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.errors" }
+  $null = $one.Process.Handle # keeps the exit code readable
+  $started += $one
+  $one
 }
-foreach ($r in $running) { $null = $r.Process.Handle } # keeps the exit codes readable
 foreach ($r in $running) {
   if (-not $r.Process.WaitForExit(300000)) { Stop-Process -Id $r.Process.Id; Write-Host "$($r.Name) took longer than five minutes and was stopped." }
   Get-Content $r.Log | Where-Object { $_ -match '^\s+(Passed|Failed|Skipped) Mnemosyne' }

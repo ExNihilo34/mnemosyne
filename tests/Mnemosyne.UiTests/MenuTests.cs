@@ -293,6 +293,7 @@ public class MenuTests
         using (var app = new Driver(folder, size: (1366, 768)))
         {
             app.NewImage(600, 400);
+            if (app.Has("tab-ai")) app.Click("tab-ai");
             double Height() => app.Find("layer-list").Current.BoundingRectangle.Height;
             double before = Height();
             var list = app.Find("layer-list").Current.BoundingRectangle;

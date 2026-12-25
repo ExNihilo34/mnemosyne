@@ -26,6 +26,7 @@ public sealed partial class Editor
         h["remove_layer_mask"] = a =>
         {
             var l = WithMask(a);
+            if (a.Flag("apply")) WithPixels(l);
             if (a.Flag("apply")) History.Grouped<int>("Apply Mask", () => MergeMask(l, "Apply Mask"));
             else SetMask(l, null, true, "Delete Mask");
             return Ok(("layer_id", l.Id));

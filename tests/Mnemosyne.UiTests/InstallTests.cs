@@ -72,13 +72,13 @@ public sealed class InstallTests : IDisposable
             }
             catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return false; } // just starting or just gone
         }
-        Driver.Wait(() => (started = Process.GetProcessesByName("Mnemosyne").FirstOrDefault(IsIt)) is { } p && p.MainWindowHandle != 0, "the installed program", 15);
-        nint window = started!.MainWindowHandle;
-        bool asked = started.CloseMainWindow();
+        Driver.Wait(() => (started = Process.GetProcessesByName("Mnemosyne").FirstOrDefault(IsIt)) is { } p && Driver.OwnWindow(p.Id) != 0, "the installed program", 45); // Windows checks a new program file before it runs for the first time
+        nint window = Driver.OwnWindow(started!.Id);
+        bool asked = Driver.AskToClose(started.Id);
         if (!started.WaitForExit(8000))
         {
             started.Refresh();
-            Assert.Fail($"The installed program is still open: close sent {asked} to window {window}, now {started.MainWindowHandle} \"{started.MainWindowTitle}\", answers {started.Responding}, processor time {started.TotalProcessorTime.TotalSeconds:0.0} s");
+            Assert.Fail($"The installed program is still open: close sent {asked} to window {window}, now {Driver.OwnWindow(started.Id)} \"{started.MainWindowTitle}\", answers {started.Responding}, processor time {started.TotalProcessorTime.TotalSeconds:0.0} s");
         }
         var remove = new ProcessStartInfo(program, "--uninstall --quiet") { UseShellExecute = false };
         remove.Environment["MNEMOSYNE_INSTALL_TEST"] = folder;

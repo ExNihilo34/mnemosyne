@@ -20,6 +20,8 @@ public enum Change
     Document = 32,
     /// <summary>The name or the "unsaved" mark is different.</summary>
     Title = 64,
+    /// <summary>Guide lines were added, moved or taken away.</summary>
+    Guides = 128,
 }
 
 /// <summary>
@@ -51,6 +53,7 @@ public sealed partial class Editor
 
     public void Open(ImageDocument? doc)
     {
+        trying = null;
         Doc = doc;
         History.Clear();
         Notify(Change.Document | Change.Layers | Change.Selection | Change.Size | Change.Pixels | Change.Title, doc?.Bounds ?? default);
@@ -130,6 +133,7 @@ public sealed partial class Editor
 
     public string? Undo()
     {
+        KeepAdjustment();
         var label = History.Undo();
         Flush();
         return label;
@@ -137,6 +141,7 @@ public sealed partial class Editor
 
     public string? Redo()
     {
+        KeepAdjustment();
         var label = History.Redo();
         Flush();
         return label;
@@ -159,7 +164,9 @@ public sealed partial class Editor
     }
 
     /// <summary>For painting: without a layer_id it goes to the mask when you are working on that.</summary>
-    Layer PaintTarget(Args a) => a.Has("layer_id") ? Target(a) : D.PaintLayer;
+    Layer PaintTarget(Args a) => a.Has("layer_id") || forAi ? Target(a) : D.PaintLayer;
+
+    bool forAi; // the AI always means the layer, never its mask
 
     void Touch(Layer layer, IntRect area)
     {
@@ -168,6 +175,25 @@ public sealed partial class Editor
     }
 
     /// <summary>The part of a layer an edit can touch: the given area, limited to the selection.</summary>
+    /// <summary>Fills a part of a layer with matching picture from around it.</summary>
+    void HealHole(Layer layer, string label, Mask hole, string advice, bool clip)
+    {
+        if (Selection.From(hole) is not { } found) return;
+        // Enough of the surroundings to find matching pieces, but not the whole of a big picture.
+        int margin = Math.Max(80, Math.Max(found.Bounds.W, found.Bounds.H));
+        while (margin > 200 && found.Bounds.Grow(margin).Intersect(D.Bounds).Area > 6_000_000) margin = Math.Max(200, margin * 9 / 10); // more would take several GB of memory
+        var around = found.Bounds.Grow(margin).Intersect(D.Bounds);
+        Paint(layer, label, (px, area) =>
+        {
+            var work = PixelBuffer.Read(px, around);
+            if (px.Part(around).IsEmpty()) throw new CommandException($"there is nothing on the layer \"{layer.Name}\" there. Click the layer with the picture first");
+            var part = new byte[around.W * around.H];
+            for (int y = 0; y < around.H; y++) Buffer.BlockCopy(hole.Data, (around.Y + y) * hole.Width + around.X, part, y * around.W, around.W);
+            if (!Healing.Fill(work, part)) throw new CommandException($"there isn't enough picture around that spot to fill it. {advice}");
+            work.Write(px, area, area.X - around.X, area.Y - around.Y);
+        }, clip, found.Bounds);
+    }
+
     IntRect EditArea(Layer layer, bool clip, IntRect? bounds)
     {
         var r = new IntRect(0, 0, layer.Pixels.Width, layer.Pixels.Height);
@@ -182,6 +208,7 @@ public sealed partial class Editor
     /// </summary>
     void Paint(Layer layer, string label, Action<Raster, IntRect> edit, bool clip = true, IntRect? bounds = null)
     {
+        WithPixels(layer);
         var area = EditArea(layer, clip, bounds);
         var text = layer.Text;
         byte[]? before = null, after = null;
@@ -295,6 +322,7 @@ public sealed partial class Editor
     {
         var d = D;
         string previous = d.ActiveLayerId;
+        if (index < d.Layers.Count && d.Layers[index].Clipped) layer.Clipped = true; // in the middle of clipped layers it joins them
         void Apply()
         {
             d.Layers.Insert(index, layer);
@@ -343,17 +371,19 @@ public sealed partial class Editor
     }
 
     /// <summary>Replaces every layer's pixels (crop, resize, rotate...), remembering the old ones for undo.</summary>
-    JsonObject Transform(string label, int w, int h, Func<Raster, Raster> change, Func<TextSettings, TextSettings?> mapText, double scale = 1)
+    JsonObject Transform(string label, int w, int h, Func<Raster, Raster> change, Func<TextSettings, TextSettings?> mapText, double scale = 1, Func<RulerLine, RulerLine>? lines = null)
     {
         var d = D;
         if (ImageDocument.SizeProblem(w, h) is { } problem) throw new CommandException(problem);
         var before = d.Layers.Select(l => (Layer: l, l.Pixels, Mask: l.Mask?.Pixels, l.Text, l.Effects)).ToList();
-        var after = d.Layers.Select(l => (Layer: l, Pixels: change(l.Pixels), Mask: l.Mask is { } m ? FillOutside(change(m.Pixels), m.Pixels) : null, Text: l.Text is { } t ? mapText(t) : null, Effects: scale == 1 ? l.Effects : l.Effects?.Scaled(scale))).ToList();
-        var (oldW, oldH, oldSelection) = (d.Width, d.Height, d.Selection);
-        void Apply(int nw, int nh, List<(Layer Layer, Raster Pixels, Raster? Mask, TextSettings? Text, LayerEffects? Effects)> layers, Selection? selection)
+        var after = d.Layers.Select(l => (Layer: l, Pixels: l.Adjustment is null ? change(l.Pixels) : new Raster(w, h), Mask: l.Mask is { } m ? FillOutside(change(m.Pixels), m.Pixels) : null, Text: l.Text is { } t ? mapText(t) : null, Effects: scale == 1 ? l.Effects : l.Effects?.Scaled(scale))).ToList();
+        var (oldW, oldH, oldSelection, oldLines) = (d.Width, d.Height, d.Selection, d.Lines);
+        IReadOnlyList<RulerLine> newLines = lines is null ? [] : RulerLine.Tidy(oldLines.Select(lines), w, h);
+        void Apply(int nw, int nh, List<(Layer Layer, Raster Pixels, Raster? Mask, TextSettings? Text, LayerEffects? Effects)> layers, Selection? selection, IReadOnlyList<RulerLine> guides)
         {
             d.Width = nw;
             d.Height = nh;
+            d.Lines = guides;
             foreach (var (l, px, mask, text, effects) in layers)
             {
                 l.SetPixels(px);
@@ -364,9 +394,9 @@ public sealed partial class Editor
             d.Selection = selection; // a selection doesn't survive a change of size
             Edited(Change.Size | Change.Layers | Change.Selection | Change.Pixels, d.Bounds);
         }
-        Apply(w, h, after, null);
+        Apply(w, h, after, null, newLines);
         long bytes = ((long)oldW * oldH + (long)w * h) * 4 * d.Layers.Count;
-        History.Record(new HistoryEntry(label, () => Apply(oldW, oldH, before, oldSelection), () => Apply(w, h, after, null), bytes));
+        History.Record(new HistoryEntry(label, () => Apply(oldW, oldH, before, oldSelection, oldLines), () => Apply(w, h, after, null, newLines), bytes));
         return new JsonObject { ["width"] = w, ["height"] = h };
     }
 
@@ -377,7 +407,8 @@ public sealed partial class Editor
     /// <summary>The selected pixels of the active layer, cut to size, for the clipboard.</summary>
     public Raster CopyPiece(bool cut)
     {
-        var layer = D.ActiveLayer;
+        KeepAdjustment();
+        var layer = WithPixels(D.ActiveLayer);
         var b = D.Selection?.Bounds ?? D.Bounds;
         var full = Selection.Cut(layer.Shown, D.Selection);
         var piece = new Raster(b.W, b.H, clear: false);
@@ -396,6 +427,7 @@ public sealed partial class Editor
     /// <summary>Puts a picture on a new layer: where it was copied from if it came from here, else in the middle.</summary>
     public string PasteAsLayer(Raster picture, string name = "Pasted layer", string label = "Paste", bool shrinkToFit = false)
     {
+        KeepAdjustment();
         var d = D;
         double scale = shrinkToFit ? Math.Min(1, Math.Min(d.Width / (double)picture.Width, d.Height / (double)picture.Height)) : 1;
         if (scale < 1) picture = Resample.Resize(picture, Math.Max(1, (int)Math.Round(picture.Width * scale)), Math.Max(1, (int)Math.Round(picture.Height * scale)));

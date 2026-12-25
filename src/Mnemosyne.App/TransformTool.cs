@@ -19,6 +19,8 @@ public sealed class TransformTool : Tool
     readonly Action done;
     Work? work;
     Drag? drag;
+    IReadOnlyList<Guide> guides = [];
+    Snapping? snaps;
     Placement how = Placement.None;
     bool keepShape = true;
     int level;
@@ -52,8 +54,9 @@ public sealed class TransformTool : Tool
         new SliderOption("Height", 0.01, 10, 0.01, () => Math.Abs(how.ScaleY), v => Stretch(null, v), v => $"{Tenth(v * 100):0.#}%", Curved: true, Home: 1),
         new SliderOption("Turn", -180, 180, 1, () => how.Angle, v => Set(how with { Angle = v }), v => $"{Tenth(v):0.#}°", Home: 0),
         new CheckOption("Keep shape", () => keepShape, v => keepShape = v),
-        new ButtonOption("Flip H", () => Set(how with { ScaleX = -how.ScaleX }), Tip: "Mirror left to right"),
-        new ButtonOption("Flip V", () => Set(how with { ScaleY = -how.ScaleY }), Tip: "Mirror top to bottom"),
+        new CheckOption("Snap", () => Shell.Settings.Snap, v => Shell.Settings.Snap = v, "Pulls it into line with the picture and with other layers while you move it. Hold Ctrl to move freely."),
+        new ButtonOption("Flip H", () => Set(how with { ScaleX = -how.ScaleX }), Tip: "Mirror left to right", Icon: Icons.FlipAcross),
+        new ButtonOption("Flip V", () => Set(how with { ScaleY = -how.ScaleY }), Tip: "Mirror top to bottom", Icon: Icons.FlipDown),
         new ButtonOption("Cancel", GiveUp, Tip: "Leave the layer as it was (Esc)"),
         new ButtonOption("Apply", () => _ = Apply(), Primary: true, Tip: "Keep the change (Enter)"),
     ];
@@ -69,6 +72,7 @@ public sealed class TransformTool : Tool
         }
         var rest = Doc.Selection is { } sel ? Selection.Cut(layer.Pixels, Selection.From(Selection.Invert(sel.Mask))) : null;
         if (rest is null && layer.Mask is not null) piece = layer.Unhidden.Part(box); // the mask goes along
+        (snaps, guides) = (null, []);
         (work, how, cursor) = (new Work(layer, new Layer("piece", piece), box, rest), Placement.None, Cursors.SizeAll);
         // Everything you can grab has to be on screen.
         var p = Screen();
@@ -145,7 +149,7 @@ public sealed class TransformTool : Tool
     public override void Cancel()
     {
         if (drag is not { } d) return;
-        drag = null;
+        (drag, guides) = (null, []);
         Set(d.Before);
     }
 
@@ -158,14 +162,14 @@ public sealed class TransformTool : Tool
         if (work is not { } w) return;
         level = LevelNow();
         var px = w.Piece.Mip(level);
-        PreviewPart part;
-        if (how.OnlyMoved && level == 0) part = new PreviewPart(px, w.Box.X + how.Dx, w.Box.Y + how.Dy, 1);
+        ScenePart part;
+        if (how.OnlyMoved && level == 0) part = new ScenePart(px, w.Box.X + how.Dx, w.Box.Y + how.Dy, 1);
         else
         {
             var place = SKMatrix.Concat(how.Matrix(w.Box), SKMatrix.Concat(SKMatrix.CreateTranslation(w.Box.X, w.Box.Y), SKMatrix.CreateScale(w.Box.W / (float)px.Width, w.Box.H / (float)px.Height)));
-            part = new PreviewPart(px, 0, 0, 1, place);
+            part = new ScenePart(px, 0, 0, 1, place);
         }
-        View.Preview = new LayerPreview(w.Layer.Id, w.Rest is { } rest ? [new PreviewPart(rest, 0, 0, 1), part] : [part], UnderMask: w.Rest is not null);
+        View.Preview = new LayerPreview(w.Layer.Id, w.Rest is { } rest ? [new ScenePart(rest, 0, 0, 1), part] : [part], UnderMask: w.Rest is not null, Bare: true);
         View.Overlay.InvalidateVisual();
     }
 
@@ -195,6 +199,7 @@ public sealed class TransformTool : Tool
     public override void DrawOverlay(DrawingContext dc)
     {
         if (work is null) return;
+        Handles.DrawGuides(dc, guides, View);
         Handles.Draw(dc, Screen(), View);
     }
 
@@ -219,7 +224,7 @@ public sealed class TransformTool : Tool
 
     public override void Up(Pointer p)
     {
-        drag = null;
+        (drag, guides) = (null, []);
         Hover(p);
     }
 
@@ -241,6 +246,9 @@ public sealed class TransformTool : Tool
             double dx = Math.Round(p.X - d.Start.X), dy = Math.Round(p.Y - d.Start.Y);
             if (p.Shift && Math.Abs(dx) >= Math.Abs(dy)) dy = 0; // Shift keeps the move straight
             else if (p.Shift) dx = 0;
+            guides = [];
+            if (Shell.Settings.Snap && !p.Ctrl)
+                (dx, dy, guides) = Handles.Snap(snaps ??= Editor.SnapsFor(w.Layer), (b with { Dx = b.Dx + dx, Dy = b.Dy + dy }).Bounds(w.Box), dx, dy, p.Shift, View);
             Set(b with { Dx = b.Dx + dx, Dy = b.Dy + dy });
             Shell.Status($"Moving by {b.Dx + dx:0}, {b.Dy + dy:0} px");
             return;
